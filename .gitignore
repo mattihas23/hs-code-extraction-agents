@@ -1,0 +1,20 @@
+#Excel & CSV Files
+
+*.xlsx
+*.xls
+*.csv
+*.json
+*.docx
+*.exe
+
+#Python
+
+*.png
+.env
+
+
+#zip files
+
+*.zip
+
+docchat/
