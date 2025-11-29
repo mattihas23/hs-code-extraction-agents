@@ -27,12 +27,14 @@ from config.llm_config import get_llm
 
 from src.utils.paths import ENV_FILE, EVAL_DIR, DATA_DIR, LS_JAPAN
 
+#Eval yes or no
+Eval_state = True
+
 #define the langsmith project name
 
 os.environ["LANGCHAIN_PROJECT"] = LS_JAPAN
 
 # Define the paths for outputs
-
 
 Mermaid_path = DATA_DIR / "customs_mermaid.png"
 
@@ -485,10 +487,25 @@ def main():
                 # Spaltenreihenfolge: date, category, dann die 3 Spalten
                 column_order = ['date', 'category', 'col_1', 'col_2', 'col_3', 'source_url']
                 df = df[column_order]
-                
-                # Speichern
-                output_file = DATA_DIR / "jp_tariff_data.xlsx"
-                df.to_excel(output_file, index=False)
+
+                #create timestamp
+
+                year = final_state["tariff_year"]
+                month = final_state["tariff_month"]
+                day = final_state["tariff_day"]
+                current_time = datetime.now().strftime("%H-%M-%S")
+
+                #while evaluating the filename has currentime included when in use not current time is included
+                #and is also saved somewhere else in evaldir
+
+                if Eval_state:
+                    filename = f"jp_tariff_data_{year}-{month:02d}-{day:02d}_{current_time}.xlsx"
+                    output_file = EVAL_DIR / filename
+                    df.to_excel(output_file, index=False)
+                else:
+                    filename = f"jp_tariff_data_{year}-{month:02d}-{day:02d}.xlsx"
+                    output_file = EVAL_DIR / filename
+                    df.to_excel(output_file, index=False)
                 
                 print(f"\n✓ Saved {len(df)} rows to {output_file}")
                 print(f"\nBreakdown by category:")
