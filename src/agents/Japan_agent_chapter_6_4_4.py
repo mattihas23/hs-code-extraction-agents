@@ -17,22 +17,33 @@ from langchain_anthropic import ChatAnthropic
 from langchain_core.messages import HumanMessage
 import re
 import json
+import sys
 
+# Add parent directory to path for imports
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+from config.llm_config import get_llm
 
+#import the directories
 
+from src.utils.paths import ENV_FILE, EVAL_DIR, DATA_DIR, LS_JAPAN
+
+#define the langsmith project name
+
+os.environ["LANGCHAIN_PROJECT"] = LS_JAPAN
 
 # Define the paths for outputs
 
-BASEPATH = Path(__file__).resolve().parent
-Mermaid_path = BASEPATH / "customs_mermaid.png"
-jp_excel = BASEPATH / "tariff_codes" / "jp_excel.xlsx"
-dotenv_path = BASEPATH.parent.parent / ".env"
 
-print(f"this is the dotenv path: {dotenv_path}")
+Mermaid_path = DATA_DIR / "customs_mermaid.png"
+
+
+print(f"this is the dotenv path: {ENV_FILE}")
 # Load environment variables
-load_dotenv(dotenv_path=dotenv_path)
+load_dotenv(dotenv_path=ENV_FILE)
 print(f"LANGCHAIN_PROJECT: {os.getenv('LANGCHAIN_PROJECT')}")
 
+#define the model for the agent
+MODEL = "haiku"
 
 # State Definition
 class ScraperState(TypedDict):
@@ -90,11 +101,8 @@ def extract_tariff_link_node(state: ScraperState) -> ScraperState:
     if not api_key:
         return {**state, "error": "Anthropic API key not found"}
     
-    # LangChain ChatAnthropic
-    llm = ChatAnthropic(
-        model="claude-3-5-haiku-20241022",
-        anthropic_api_key=api_key
-    )
+    # LangChain ChatAnthropic - using config
+    llm = get_llm(MODEL)
     
     # Prompt erstellen
     prompt = f"""You are analyzing HTML from the Japan Customs Tariff website.
@@ -228,12 +236,8 @@ def check_for_relevant_column(state: ScraperState) -> ScraperState:
     if not api_key:
         return {**state, "error": "Anthropic API key not found"}
     
-    # LangChain ChatAnthropic
-    llm = ChatAnthropic(
-        model="claude-3-5-haiku-20241022",
-        max_tokens=2000,  # Erhöht für mehr Kategorien
-        anthropic_api_key=api_key
-    )
+    # LangChain ChatAnthropic - using config
+    llm = get_llm(MODEL, max_tokens=2000)  # Erhöht für mehr Kategorien
     
     subset_tables = []
 
@@ -483,7 +487,7 @@ def main():
                 df = df[column_order]
                 
                 # Speichern
-                output_file = BASEPATH / "tariff_codes" / "jp_tariff_data.xlsx"
+                output_file = DATA_DIR / "jp_tariff_data.xlsx"
                 df.to_excel(output_file, index=False)
                 
                 print(f"\n✓ Saved {len(df)} rows to {output_file}")

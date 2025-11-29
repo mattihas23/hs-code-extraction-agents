@@ -13,6 +13,7 @@ DATA_DIR = ROOT / "data"
 
 BIN_DIR = ROOT / "bin"
 
+EVAL_DIR = DATA_DIR / "eval"
 
 #Individual files
 
@@ -37,3 +38,13 @@ AUSTRALIA_URL = "https://www.abs.gov.au/statistics/classifications/australian-ha
 #download dir 
 
 DOWNLOAD_DIR = Path.home()/ "Downloads"
+
+
+
+#langsmith tracking projects
+
+LS_JAPAN = "japan-tariff-scraper"
+
+LS_EU = "eu-agent"
+
+LS_CANADA = "canada_agent"

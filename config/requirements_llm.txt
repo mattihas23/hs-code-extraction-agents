@@ -1,0 +1,16 @@
+# LLM Provider Dependencies für llm_config.py
+# Installation: pip install -r config/requirements_llm.txt
+
+# Claude (Anthropic)
+langchain-anthropic>=0.1.0
+
+# ChatGPT (OpenAI)
+langchain-openai>=0.1.0
+
+# Gemini (Google)
+langchain-google-genai>=1.0.0
+
+# Core LangChain
+langchain>=0.1.0
+langchain-core>=0.1.0
+
