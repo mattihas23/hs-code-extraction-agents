@@ -499,11 +499,11 @@ def main():
                 #and is also saved somewhere else in evaldir
 
                 if Eval_state:
-                    filename = f"jp_tariff_data_{year}-{month:02d}-{day:02d}_{current_time}.xlsx"
+                    filename = f"jp_tariff_data_{MODEL}_{year}-{month:02d}-{day:02d}_{current_time}.xlsx"
                     output_file = EVAL_DIR / filename
                     df.to_excel(output_file, index=False)
                 else:
-                    filename = f"jp_tariff_data_{year}-{month:02d}-{day:02d}.xlsx"
+                    filename = f"jp_tariff_data_{MODEL}_{year}-{month:02d}-{day:02d}.xlsx"
                     output_file = EVAL_DIR / filename
                     df.to_excel(output_file, index=False)
                 

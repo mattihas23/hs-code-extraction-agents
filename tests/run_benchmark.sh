@@ -13,11 +13,10 @@ echo "Model: $MODEL"
 echo "=================================="
 echo ""
 
-python tests/test_japan_agent_benchmark_advanced.py \
+# Einfaches Benchmark (mit Excel-Export)
+python tests/benchmark_japan_agent.py \
     --runs $RUNS \
-    --model $MODEL \
-    --html \
-    --json
+    --model $MODEL
 
 echo ""
 echo "✅ Benchmark completed!"
