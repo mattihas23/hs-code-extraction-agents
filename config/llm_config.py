@@ -33,8 +33,8 @@ MODELS = {
     # ====== GOOGLE (Gemini) ======
     "gemini-pro": "gemini-1.5-pro",               # Beste Qualität
     "gemini-pro-vision": "gemini-1.5-pro-vision", # Mit Vision
-    "gemini-flash": "gemini-1.5-flash",           # Schneller & günstiger
-    "gemini-flash-8b": "gemini-1.5-flash-8b",     # Kleineres, schnelleres Modell
+    "gemini-flash": "gemini-2.0-flash",           # Schneller & günstiger
+
 }
 
 # Provider Mapping (automatische Erkennung)
@@ -52,7 +52,7 @@ MODEL_PROVIDERS = {
     "gemini-pro": "google",
     "gemini-pro-vision": "google",
     "gemini-flash": "google",
-    "gemini-flash-8b": "google",
+
 }
 
 
@@ -74,8 +74,7 @@ ACTIVE_MODEL = "haiku"
 # ========================================
 
 DEFAULT_PARAMS = {
-    "temperature": 0,
-    "max_tokens": 2000,
+    "temperature": 0
 }
 
 
@@ -127,15 +126,13 @@ def get_llm(
     
     # Setze gemeinsame Parameter
     temp = temperature if temperature is not None else DEFAULT_PARAMS["temperature"]
-    tokens = max_tokens if max_tokens is not None else DEFAULT_PARAMS["max_tokens"]
-    
+   
     # ====== ANTHROPIC (Claude) ======
     if provider == "anthropic":
         params = {
             "model": model_id,
             "anthropic_api_key": os.environ.get("ANTHROPIC_API_KEY"),
             "temperature": temp,
-            "max_tokens": tokens,
             **kwargs
         }
         return ChatAnthropic(**params)
@@ -146,7 +143,6 @@ def get_llm(
             "model": model_id,
             "openai_api_key": os.environ.get("OPENAI_API_KEY"),
             "temperature": temp,
-            "max_tokens": tokens,
             **kwargs
         }
         return ChatOpenAI(**params)
@@ -157,7 +153,6 @@ def get_llm(
             "model": model_id,
             "google_api_key": os.environ.get("GOOGLE_API_KEY"),
             "temperature": temp,
-            "max_output_tokens": tokens,  # Google verwendet anderen Parameter-Namen
             **kwargs
         }
         return ChatGoogleGenerativeAI(**params)
@@ -196,7 +191,7 @@ def get_model_id(model_name: str = None) -> str:
 # Direkter Zugriff auf aktives Modell
 CURRENT_MODEL_ID = MODELS[ACTIVE_MODEL]
 CURRENT_TEMPERATURE = DEFAULT_PARAMS["temperature"]
-CURRENT_MAX_TOKENS = DEFAULT_PARAMS["max_tokens"]
+
 
 
 if __name__ == "__main__":
@@ -208,7 +203,7 @@ if __name__ == "__main__":
     print(f"  Model ID: {CURRENT_MODEL_ID}")
     print(f"  Provider: {MODEL_PROVIDERS[ACTIVE_MODEL].upper()}")
     print(f"  Temperature: {CURRENT_TEMPERATURE}")
-    print(f"  Max Tokens: {CURRENT_MAX_TOKENS}")
+
     
     print(f"\n{'=' * 70}")
     print("Available Models by Provider:")

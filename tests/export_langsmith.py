@@ -24,7 +24,8 @@ client = Client(api_key=os.getenv("LANGCHAIN_API_KEY"))
 
 #define the project name
 Project_name = LS_JAPAN
-llm = "haiku"
+llm = "gemini-2.0-flash"
+run_agents = True
 
 # LLM Pricing (pro 1 Million Tokens)
 LLM_PRICING = {
@@ -48,33 +49,36 @@ LLM_PRICING = {
         "output": 10.00   # $10/1M tokens
     },
     "gpt-4o-mini": {
-        "input": 0.15,    # $0.15/1M tokens
+        "input": 0.15,    # $0.15/1M tokens haiku pendent
         "output": 0.60    # $0.60/1M tokens
     },
     "gpt-3.5-turbo": {
         "input": 0.50,    # $0.50/1M tokens
         "output": 1.50    # $1.50/1M tokens
-    }
+    },
+    "gemini-2.0-flash": {
+    "input": 0.1,           #haiku pendent
+    "output": 0.4
+  }
 }
 
 #run the agent 10 times in a row
+#only run agents if rung_agents = True
 
-"""
-async def run_multiple():
-    for i in range(1):
+
+
+if run_agents:
+    for i in range(8): 
         print(f"Run {i+1}/10")
-        await main()
+        main()  
 
-
-asyncio.run(run_multiple())
-"""
 
 #export the last x runs of the ai agent form langsmith
 
 runs = list(client.list_runs(
     project_name=Project_name,
     is_root=True,
-    limit = 7
+    limit = 8
 ))
 
 
@@ -132,8 +136,8 @@ print(f"  Median: {statistics.median(latency_list):.2f}")
 print(f"  Range: {min(latency_list):.2f} - {max(latency_list):.2f}\n")
 
 print(f"Kosten (USD):")
-print(f"  Mittelwert pro Run: ${statistics.mean(cost_list):.6f} ± ${statistics.stdev(cost_list):.6f}")
-print(f"  Median: ${statistics.median(cost_list):.6f}")
+print(f"  Mittelwert pro 100 Runs: ${statistics.mean(cost_list)*100:.4f} ± ${statistics.stdev(cost_list)*100:.4f}")
+print(f"  Median pro 100 Runs: ${statistics.median(cost_list)*100:.4f}")
 print(f"  Total ({len(runs)} Runs): ${sum(cost_list):.6f}")
-print(f"  Range: ${min(cost_list):.6f} - ${max(cost_list):.6f}")
+print(f"  Range: ${min(cost_list)*100:.4f} - ${max(cost_list)*100:.4f} (per 100)")
 

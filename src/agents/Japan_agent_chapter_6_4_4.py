@@ -30,6 +30,9 @@ from src.utils.paths import ENV_FILE, EVAL_DIR, DATA_DIR, LS_JAPAN
 #Eval yes or no
 Eval_state = True
 
+#define the model for the agent
+MODEL = "gemini-flash"
+
 #define the langsmith project name
 
 os.environ["LANGCHAIN_PROJECT"] = LS_JAPAN
@@ -44,8 +47,6 @@ print(f"this is the dotenv path: {ENV_FILE}")
 load_dotenv(dotenv_path=ENV_FILE)
 print(f"LANGCHAIN_PROJECT: {os.getenv('LANGCHAIN_PROJECT')}")
 
-#define the model for the agent
-MODEL = "haiku"
 
 # State Definition
 class ScraperState(TypedDict):
@@ -239,7 +240,7 @@ def check_for_relevant_column(state: ScraperState) -> ScraperState:
         return {**state, "error": "Anthropic API key not found"}
     
     # LangChain ChatAnthropic - using config
-    llm = get_llm(MODEL, max_tokens=2000)  # Erhöht für mehr Kategorien
+    llm = get_llm(MODEL)  # Erhöht für mehr Kategorien
     
     subset_tables = []
 
