@@ -24,7 +24,7 @@ client = Client(api_key=os.getenv("LANGCHAIN_API_KEY"))
 
 #define the project name
 Project_name = LS_JAPAN
-llm = "gemini-2.0-flash"
+llm = "gpt-4o-mini"
 run_agents = True
 
 # LLM Pricing (pro 1 Million Tokens)

@@ -31,7 +31,7 @@ from src.utils.paths import ENV_FILE, EVAL_DIR, DATA_DIR, LS_JAPAN
 Eval_state = True
 
 #define the model for the agent
-MODEL = "gemini-flash"
+MODEL = "gpt-4o-mini"
 
 #define the langsmith project name
 
@@ -343,7 +343,7 @@ def navigate_to_details_node(state: ScraperState) -> ScraperState:
     print("Node 6: Navigating to detail pages and extracting tables...")
     
     driver = state["driver"]
-    all_tables = []  # Sammle alle Tabellen hier
+    all_tables = []
     
     date_str = f"{state['tariff_year']}-{state['tariff_month']:02d}-{state['tariff_day']:02d}"
     
@@ -363,35 +363,72 @@ def navigate_to_details_node(state: ScraperState) -> ScraperState:
                     driver.get(url)
                     time.sleep(3)
                     
-                    # Extrahiere ALLE Tabellen
-                    tables = pd.read_html(driver.page_source)
+                    # BeautifulSoup verwenden statt pd.read_html
+                    soup = BeautifulSoup(driver.page_source, "html.parser")
+                    tables = soup.find_all("table")
                     
-                    if tables:
-                        # Nimm die größte Tabelle
-                        largest_table = max(tables, key=len)
-                        
-                        print(f"  ✓ Found table with {len(largest_table)} rows, {len(largest_table.columns)} columns")
-                        
-                        # Nimm nur die ersten 3 Spalten
-                        if len(largest_table.columns) >= 3:
-                            extracted_table = largest_table.iloc[:, :3].copy()  # Erste 3 Spalten
-                            
-                            # Benenne Spalten um (falls nötig)
-                            extracted_table.columns = ['col_1', 'col_2', 'col_3']
-                            
-                            # Füge Date und Category hinzu
-                            extracted_table['date'] = date_str
-                            extracted_table['category'] = category
-                            extracted_table['source_url'] = url
-                            
-                            # Füge zur Liste hinzu
-                            all_tables.append(extracted_table)
-                            
-                            print(f"  ✓ Extracted {len(extracted_table)} rows")
-                        else:
-                            print(f"  ✗ Table has only {len(largest_table.columns)} columns (need 3)")
-                    else:
+                    if not tables:
                         print(f"  ✗ No tables found on page")
+                        continue
+                    
+                    # Finde die größte Tabelle
+                    largest_table = max(tables, key=lambda t: len(t.find_all("tr")))
+                    
+                    # Extrahiere Daten als Strings
+                    data = []
+                    for tr in largest_table.find_all("tr"):
+                        cols = tr.find_all(["td", "th"])
+                        cols_text = [col.get_text(strip=True) for col in cols[:3]]
+                        if cols_text:
+                            data.append(cols_text)
+                    
+                    if len(data) < 2:
+                        print(f"  ✗ Table too small")
+                        continue
+                    
+                    # DataFrame erstellen
+                    extracted_table = pd.DataFrame(data[1:], columns=data[0])
+                    
+                    print(f"  ✓ Found table with {len(extracted_table)} rows, {len(extracted_table.columns)} columns")
+                    
+                    # Erste 3 Spalten
+                    if len(extracted_table.columns) >= 3:
+                        extracted_table = extracted_table.iloc[:, :3].copy()
+                        extracted_table.columns = ['Code1', 'Code2', 'Description']
+                        
+                        # Code1: Leere Strings zu NaN, dann forward fill
+                        extracted_table["Code1"] = extracted_table["Code1"].replace("", pd.NA).ffill()
+                        
+                        # Code2: Leere Strings zu NaN
+                        extracted_table["Code2"] = extracted_table["Code2"].replace("", pd.NA)
+                        
+                        # Codes zusammenführen
+                        def merge_codes(row):
+                            code1 = str(row["Code1"]) if pd.notna(row["Code1"]) else ""
+                            code2 = str(row["Code2"]) if pd.notna(row["Code2"]) else ""
+                            
+                            # Wenn Code2 leer oder nur Nullen/Punkte
+                            if not code2 or code2 == "nan" :
+                                return code1
+                            else:
+                                return f"{code1}.{code2}"
+                        
+                        extracted_table["HS_Code"] = extracted_table.apply(merge_codes, axis=1)
+                        
+                        # Nur HS_Code und Description
+                        extracted_table = extracted_table[["HS_Code", "Description"]].copy()
+                        
+                        # Metadata hinzufügen
+                        extracted_table['date'] = date_str
+                        extracted_table['category'] = category
+                        extracted_table['source_url'] = url
+                        
+                        all_tables.append(extracted_table)
+                        print(all_tables)
+                        
+                        print(f"  ✓ Extracted {len(extracted_table)} rows")
+                    else:
+                        print(f"  ✗ Table has only {len(extracted_table.columns)} columns (need 3)")
                 
                 except Exception as e:
                     print(f"  ✗ Error: {e}")
@@ -399,8 +436,12 @@ def navigate_to_details_node(state: ScraperState) -> ScraperState:
     # Concateniere ALLE Tabellen
     if all_tables:
         combined_df = pd.concat(all_tables, ignore_index=True)
+        
+        # Nur unique HS Codes behalten (erste Vorkommnis)
+        combined_df = combined_df.drop_duplicates(subset=["HS_Code"], keep="first")
+        
         print(f"\n{'='*60}")
-        print(f"TOTAL: Combined {len(all_tables)} tables into {len(combined_df)} rows")
+        print(f"TOTAL: Combined {len(all_tables)} tables into {len(combined_df)} unique HS codes")
         print(f"{'='*60}\n")
     else:
         combined_df = pd.DataFrame()
@@ -486,7 +527,7 @@ def main():
                 df = pd.DataFrame(final_state["extracted_tariff_data"])
             
                 # Spaltenreihenfolge: date, category, dann die 3 Spalten
-                column_order = ['date', 'category', 'col_1', 'col_2', 'col_3', 'source_url']
+                column_order = ['date', 'category', 'HS_Code', 'Description', 'source_url']
                 df = df[column_order]
 
                 #create timestamp

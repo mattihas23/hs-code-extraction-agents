@@ -17,6 +17,9 @@ EVAL_DIR = DATA_DIR / "eval"
 
 VALIDATION_DATA_DIR = DATA_DIR / "validation"
 
+
+
+
 #Individual files
 
 ENV_FILE = ROOT / ".env"
