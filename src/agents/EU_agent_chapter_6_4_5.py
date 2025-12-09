@@ -10,11 +10,31 @@ from anthropic import Anthropic
 #from src.utils.paths import ROOT, CONFIG_DIR, DATA_DIR, BIN_DIR, ENV_FILE
 from langchain_anthropic import ChatAnthropic
 from langchain_core.messages import HumanMessage
-
+import sys
+from pathlib import Path
 
 from langgraph.graph import StateGraph, END
 from typing import TypedDict, List, Optional, Annotated
 from operator import add
+
+# Add parent directory to path for imports
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+from config.llm_config import get_llm
+
+#import the directories
+from src.utils.paths import ENV_FILE, EVAL_DIR, DATA_DIR, LS_EU
+
+#Eval state yes or no
+Eval_state = False
+
+#define the model for the agent
+MODEL_parsing = "gpt-4o-mini"
+MODEL = "haiku"
+
+#define the langsmith project name
+os.environ["LANGCHAIN_PROJECT"] = LS_EU
+
+
 
 # ==========================================
 # CONFIGURATION
@@ -24,12 +44,11 @@ BASEPATH = Path(__file__).resolve().parent.parent.parent
 
 print(F"THIS IS THE BASEPATH:", BASEPATH)
 pdf_path = BASEPATH / "data" / "OJ_L_202402522_EN_TXT.pdf"
-excel_path = BASEPATH/ "EU_agent_output.xlsx"
+excel_path = EVAL_DIR/ "eu_tariff_data.xlsx"
 POPPLER_PATH = r"C:\Users\41798\Downloads\Release-25.07.0-0\poppler-25.07.0\Library\bin"
 
 # Load environment
-dotenv_path = BASEPATH / ".env"
-load_dotenv(dotenv_path=dotenv_path)
+load_dotenv(dotenv_path=ENV_FILE)
 api_key = os.environ.get("ANTHROPIC_API_KEY")
 
 if not api_key:
@@ -357,7 +376,7 @@ if __name__ == "__main__":
         )
 
         # Optional: Als Mermaid-Code speichern
-        mermaid_code = app.get_graph().draw_mermaid_png(output_file_path=BASEPATH / "workflow_diagram.png")
+        mermaid_code = app.get_graph().draw_mermaid_png(output_file_path=BASEPATH / "eu_workflow_diagram.png")
       
         print("\n✓ Workflow completed!")
         

@@ -24,8 +24,8 @@ client = Client(api_key=os.getenv("LANGCHAIN_API_KEY"))
 
 #define the project name
 Project_name = LS_JAPAN
-llm = "gpt-4o-mini"
-run_agents = True
+llm = "gemini-2.0-flash"
+run_agents = False
 
 # LLM Pricing (pro 1 Million Tokens)
 LLM_PRICING = {
@@ -78,7 +78,7 @@ if run_agents:
 runs = list(client.list_runs(
     project_name=Project_name,
     is_root=True,
-    limit = 8
+    limit = 2
 ))
 
 

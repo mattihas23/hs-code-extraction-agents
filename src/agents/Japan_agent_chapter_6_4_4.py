@@ -28,12 +28,13 @@ from config.llm_config import get_llm
 from src.utils.paths import ENV_FILE, EVAL_DIR, DATA_DIR, LS_JAPAN
 
 #Eval yes or no
-Eval_state = True
+Eval_state = False
 
 #define the model for the agent
-MODEL = "gpt-4o-mini"
+MODEL = "haiku"
 
 #define the langsmith project name
+
 
 os.environ["LANGCHAIN_PROJECT"] = LS_JAPAN
 
