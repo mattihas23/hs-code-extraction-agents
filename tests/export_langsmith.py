@@ -13,8 +13,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 #import the directories
 
-from src.utils.paths import ENV_FILE, EVAL_DIR, DATA_DIR, LS_JAPAN
-from src.agents.Japan_agent_chapter_6_4_4 import main
+from src.utils.paths import ENV_FILE, EVAL_DIR, DATA_DIR, LS_JAPAN, LS_EU
+#from src.agents.Japan_agent_chapter_6_4_4 import main
+from src.agents.EU_agent_download import main
+
 load_dotenv(dotenv_path=ENV_FILE)
 
 
@@ -23,9 +25,10 @@ client = Client(api_key=os.getenv("LANGCHAIN_API_KEY"))
 
 
 #define the project name
-Project_name = LS_JAPAN
-llm = "gemini-2.0-flash"
-run_agents = False
+Project_name = LS_EU
+llm = "haiku"
+version_of_the_agent = "jp_agent_v1"
+run_agents = True
 
 # LLM Pricing (pro 1 Million Tokens)
 LLM_PRICING = {
@@ -68,8 +71,8 @@ LLM_PRICING = {
 
 
 if run_agents:
-    for i in range(8): 
-        print(f"Run {i+1}/10")
+    for i in range(12): 
+        print(f"Run {i+1}/12")
         main()  
 
 
@@ -78,7 +81,7 @@ if run_agents:
 runs = list(client.list_runs(
     project_name=Project_name,
     is_root=True,
-    limit = 2
+    limit = 8
 ))
 
 
