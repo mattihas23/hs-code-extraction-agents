@@ -38,7 +38,7 @@ JAPAN_URL = "https://www.customs.go.jp/english/tariff/index.htm"
 
 AUSTRALIA_URL = "https://www.abs.gov.au/statistics/classifications/australian-harmonized-export-commodity-classification-ahecc/latest-release?utm_source=chatgpt.com"
 
-
+EU_URL = "https://eur-lex.europa.eu/eli/reg_impl/2024/2522/oj"
 
 #download dir 
 
