@@ -515,8 +515,17 @@ def main():
     # Create and run graph
     app = create_scraper_graph()
     app.get_graph().draw_mermaid_png(output_file_path=Mermaid_path)
+    
+    # LangSmith configuration with tags
+    config = {
+        "tags": [
+            f"model:{MODEL}",
+            "jp_agent_v1"
+        ]
+    }
+    
     try:
-        final_state = app.invoke(initial_state)
+        final_state = app.invoke(initial_state, config=config)
         
         if final_state.get("error"):
             print(f"Error occurred: {final_state['error']}")
@@ -531,24 +540,21 @@ def main():
                 column_order = ['date', 'category', 'HS_Code', 'Description', 'source_url']
                 df = df[column_order]
 
-                #create timestamp
-
+                # Create timestamp
                 year = final_state["tariff_year"]
                 month = final_state["tariff_month"]
                 day = final_state["tariff_day"]
                 current_time = datetime.now().strftime("%H-%M-%S")
-
-                #while evaluating the filename has currentime included when in use not current time is included
-                #and is also saved somewhere else in evaldir
-
+                
+                # Filename: version_model_date_time
+                filename = f"jp_agent_v1_{MODEL}_{year}-{month:02d}-{day:02d}_{current_time}.xlsx"
+                
                 if Eval_state:
-                    filename = f"jp_tariff_data_{MODEL}_{year}-{month:02d}-{day:02d}_{current_time}.xlsx"
                     output_file = EVAL_DIR / filename
-                    df.to_excel(output_file, index=False)
                 else:
-                    filename = f"jp_tariff_data_{MODEL}_{year}-{month:02d}-{day:02d}.xlsx"
-                    output_file = EVAL_DIR / filename
-                    df.to_excel(output_file, index=False)
+                    output_file = DATA_DIR / filename
+                
+                df.to_excel(output_file, index=False)
                 
                 print(f"\n✓ Saved {len(df)} rows to {output_file}")
                 print(f"\nBreakdown by category:")

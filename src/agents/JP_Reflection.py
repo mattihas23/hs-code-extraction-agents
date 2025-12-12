@@ -779,18 +779,8 @@ def main():
     config = {
         "tags": [
             f"model:{MODEL}",
-            "jp_reflection_v1",
-            "tariff_extraction",
-            "japan_customs",
-            "reflection_agent"
-        ],
-        "metadata": {
-            "agent_version": "1.0",
-            "agent_type": "reflection",
-            "country": "Japan",
-            "model": MODEL,
-            "eval_mode": Eval_state
-        }
+            "jp_agent_v2"
+        ]
     }
     
     try:
@@ -809,24 +799,21 @@ def main():
                 column_order = ['date', 'category', 'HS_Code', 'Description', 'source_url']
                 df = df[column_order]
 
-                #create timestamp
-
+                # Create timestamp
                 year = final_state["tariff_year"]
                 month = final_state["tariff_month"]
                 day = final_state["tariff_day"]
                 current_time = datetime.now().strftime("%H-%M-%S")
-
-                #while evaluating the filename has currentime included when in use not current time is included
-                #and is also saved somewhere else in evaldir
-
+                
+                # Filename: version_model_date_time
+                filename = f"jp_agent_v2_{MODEL}_{year}-{month:02d}-{day:02d}_{current_time}.xlsx"
+                
                 if Eval_state:
-                    filename = f"jp_tariff_data_reflection_{MODEL}_{year}-{month:02d}-{day:02d}_{current_time}.xlsx"
                     output_file = EVAL_DIR / filename
-                    df.to_excel(output_file, index=False)
                 else:
-                    filename = f"jp_tariff_data_reflection_{MODEL}_{year}-{month:02d}-{day:02d}.xlsx"
-                    output_file = EVAL_DIR / filename
-                    df.to_excel(output_file, index=False)
+                    output_file = DATA_DIR / filename
+                
+                df.to_excel(output_file, index=False)
                 
                 print(f"\n✓ Saved {len(df)} rows to {output_file}")
                 print(f"\nBreakdown by category:")

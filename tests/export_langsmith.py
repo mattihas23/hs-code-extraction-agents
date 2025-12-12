@@ -28,7 +28,7 @@ client = Client(api_key=os.getenv("LANGCHAIN_API_KEY"))
 Project_name = LS_EU
 llm = "haiku"
 version_of_the_agent = "jp_agent_v1"
-run_agents = True
+run_agents = False
 
 # LLM Pricing (pro 1 Million Tokens)
 LLM_PRICING = {
@@ -78,11 +78,21 @@ if run_agents:
 
 #export the last x runs of the ai agent form langsmith
 
+# Filter runs by tags
+filter_tags = [
+    f"model:{llm}",
+    version_of_the_agent
+]
+
 runs = list(client.list_runs(
     project_name=Project_name,
     is_root=True,
-    limit = 8
+    limit=12,
+    filter=f'and(has(tags, "{filter_tags[0]}"), has(tags, "{filter_tags[1]}"))'
 ))
+
+print(f"Filtered runs by tags: {filter_tags}")
+print(f"Found {len(runs)} runs matching criteria\n")
 
 
 # Daten aus allen Runs sammeln
