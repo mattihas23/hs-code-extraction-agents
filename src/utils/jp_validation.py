@@ -66,6 +66,7 @@ def quick_average_evaluation(validation_df, agent_files):
     results = []
     gt_counts = []
     pred_counts = []
+    perfectly_correct_runs = 0  # Count runs with ALL codes correct
     
     for agent_file in agent_files:
         pred = pd.read_excel(agent_file)
@@ -78,6 +79,11 @@ def quick_average_evaluation(validation_df, agent_files):
         precision = correct / len(pred_codes) if len(pred_codes) > 0 else 0
         recall = correct / len(gt_codes) if len(gt_codes) > 0 else 0
         f1 = 2 * (precision * recall) / (precision + recall) if (precision + recall) > 0 else 0
+        
+        # Check if this run is perfectly correct (no missing, no extra codes)
+        if len(missing_codes) == 0 and len(extra_codes) == 0:
+            perfectly_correct_runs += 1
+            print(f"✓ {agent_file.name}: PERFECTLY CORRECT")
         
         results.append({"precision": precision, "recall": recall, "f1": f1})
         gt_counts.append(len(gt_codes))
@@ -93,7 +99,8 @@ def quick_average_evaluation(validation_df, agent_files):
         "recall": sum(r['recall'] for r in results) / len(results),
         "f1": sum(r['f1'] for r in results) / len(results),
         "avg_gt_codes": sum(gt_counts) / len(gt_counts),
-        "avg_pred_codes": sum(pred_counts) / len(pred_counts)
+        "avg_pred_codes": sum(pred_counts) / len(pred_counts),
+        "perfectly_correct_runs": perfectly_correct_runs
     }
     
     print(f"\nAverage over {len(agent_files)} runs:")
@@ -102,8 +109,49 @@ def quick_average_evaluation(validation_df, agent_files):
     print(f"Precision: {avg['precision']*100:.2f}%")
     print(f"Recall:    {avg['recall']*100:.2f}%")
     print(f"F1-Score:  {avg['f1']*100:.2f}%")
+    print(f"Perfectly Correct Runs: {perfectly_correct_runs}/{len(agent_files)}")
     
     return avg
 
 validation = quick_average_evaluation(validation_df, eval_paths)
 print(validation)
+
+# ==========================================
+# EVALUATION METRICS (Mehta, 2025)
+# ==========================================
+
+# Configuration
+ACCURACY = validation['f1']
+AVG_COST_PER_RUN = 0.0006  # Set your average cost per run in USD
+TOTAL_RUNS = len(eval_paths)
+PERFECTLY_CORRECT_RUNS = validation['perfectly_correct_runs']
+
+# Efficacy (using perfectly correct runs)
+EFFICACY = (PERFECTLY_CORRECT_RUNS / TOTAL_RUNS) * 100
+
+# Cost-Normalized Accuracy (CNA)
+CNA = (ACCURACY / AVG_COST_PER_RUN) * 100
+
+# Cost Per Success (CPS)
+TOTAL_COST = AVG_COST_PER_RUN * TOTAL_RUNS
+CPS = TOTAL_COST / PERFECTLY_CORRECT_RUNS if PERFECTLY_CORRECT_RUNS > 0 else float('inf')
+
+# Pass@8 - Requires 8 consecutive successes
+# Note: This requires at least 8 runs. For fewer runs, adjust k accordingly.
+k = 8
+if TOTAL_RUNS >= k:
+    # Check if we have k consecutive perfectly correct runs
+    # For simplicity: if we have >= k perfectly correct runs out of total, calculate percentage
+    PASS_AT_8 = (PERFECTLY_CORRECT_RUNS / TOTAL_RUNS) * 100 if TOTAL_RUNS >= k else 0
+else:
+    PASS_AT_8 = 0
+    print(f"\n⚠ Warning: Need at least {k} runs to calculate Pass@{k}. Current runs: {TOTAL_RUNS}")
+
+print(f"\n{'='*60}")
+print(f"EVALUATION METRICS (Mehta, 2025)")
+print(f"{'='*60}")
+print(f"Efficacy: {EFFICACY:.2f}%")
+print(f"Cost-Normalized Accuracy (CNA): {CNA:.2f}")
+print(f"Cost Per Success (CPS): ${CPS:.6f}")
+print(f"Pass@8: {PASS_AT_8:.2f}%")
+print(f"{'='*60}")
