@@ -31,7 +31,7 @@ from config.llm_config import get_llm
 from src.utils.paths import ENV_FILE, EVAL_DIR, DATA_DIR, LS_EU, EU_URL, DOWNLOAD_DIR
 
 #Eval state yes or no
-Eval_state = False
+Eval_state = True
 
 #define the model for the agent
 MODEL_parsing = "gpt-4o-mini"
@@ -327,8 +327,6 @@ def download_pdf_node(state: ExtractionState) -> dict:
 
 
 
-
-
 def find_relevant_pages_node(state: ExtractionState) -> dict:
     """Finds pages related to Apparel, Footwear, and Accessories via Vision AI"""
     print("Node 4: Analyzing PDF pages with Vision AI to find relevant chapters...")
@@ -357,7 +355,7 @@ def find_relevant_pages_node(state: ExtractionState) -> dict:
             print(f"Total pages in PDF: {total_pages}")
         
         # Analysiere die ersten 30 Seiten (Inhaltsverzeichnis ist meist am Anfang)
-        pages_to_analyze = min(30, total_pages)
+        pages_to_analyze = min(10, total_pages)
         print(f"\nAnalyzing first {pages_to_analyze} pages with Vision AI...")
         
         llm = get_llm(MODEL_parsing)
