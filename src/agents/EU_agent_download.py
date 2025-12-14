@@ -439,15 +439,13 @@ FIND ONLY these specific chapters:
 **Chapter 65: ACCESSORIES - Headgear**
 - Hats, caps, berets (worn on head)
 
-**Chapter 42: ACCESSORIES - Leather goods**
-- Belts, gloves (clothing accessories only)
-
 EXCLUDE (DO NOT extract):
+❌ Chapter 42: Leather goods, bags, suitcases
 ❌ Chapter 50-60: Raw fabrics, yarns, threads, knitted/crocheted FABRICS
 ❌ Chapter 63: Blankets, bed linens, towels, curtains (household textiles)
 ❌ Chapters with "fabric", "textile material", "woven fabric"
 
-If this page shows Table of Contents for chapters 61, 62, 64, 65, or 42:
+If this page shows Table of Contents for chapters 61, 62, 64, or 65 ONLY:
 Extract: CHAPTER_NUMBER|START_PAGE|END_PAGE
 
 If this page shows a chapter heading:
@@ -459,6 +457,7 @@ Examples:
 61|350|380
 62|381|420
 64|450|475
+65|476|490
 NONE
 
 RESPONSE:"""
@@ -490,6 +489,9 @@ RESPONSE:"""
                     
                     print(f"  Page {img_data['page_num']} - LLM: {response_text}")
                     
+                    # Whitelist - Only chapters 61, 62, 64, 65 (NO 42!)
+                    ALLOWED_CHAPTERS = ['61', '62', '64', '65']
+                    
                     # Parse response
                     if response_text != "NONE":
                         if "|" in response_text:
@@ -506,6 +508,12 @@ RESPONSE:"""
                                         # TOC-Eintrag mit Range
                                         try:
                                             chapter = parts[0].strip()
+                                            
+                                            # FILTER: Nur erlaubte Kapitel (ohne 42!)
+                                            if chapter not in ALLOWED_CHAPTERS:
+                                                print(f"    ⚠ Skipping Chapter {chapter} (not in whitelist)")
+                                                continue
+                                            
                                             start_page = int(parts[1].strip())
                                             end_page = int(parts[2].strip()) if len(parts) > 2 and parts[2].strip().isdigit() else start_page + 30
                                             
@@ -695,22 +703,55 @@ Example:
         }
 
 def parse_csv(state: ExtractionState) -> dict:
-    """Parse CSV response"""
+    """Parse CSV response and filter out non-table content"""
     csv_text = state.get("csv_text")
     page_num = state["current_page"]
     
     if not csv_text:
+        print(f"  ⚠ No CSV text to parse")
+        return {}
+    
+    # Check if LLM says there's no table
+    if "no customs tariff table" in csv_text.lower() or "no table" in csv_text.lower():
+        print(f"  ⚠ Page {page_num}: No tariff table found - skipping")
         return {}
     
     try:
         print(f"  Parsing pipe-delimited data...")
         
+        # Bereinige den Text: Entferne einleitende Zeilen ohne Pipe-Delimiter
+        lines = csv_text.strip().split('\n')
+        cleaned_lines = []
+        
+        for line in lines:
+            # Nur Zeilen behalten, die mindestens ein Pipe (|) enthalten
+            if '|' in line:
+                cleaned_lines.append(line)
+        
+        # Wenn keine validen Zeilen gefunden wurden
+        if not cleaned_lines:
+            print(f"  ⚠ Page {page_num}: No valid pipe-delimited data found - skipping")
+            return {}
+        
+        cleaned_text = '\n'.join(cleaned_lines)
+        
         df = pd.read_csv(
-            StringIO(csv_text),
+            StringIO(cleaned_text),
             sep='|',
             names=['CN_code', 'Description', 'Duty_rate', 'Unit'],
             engine='python'
         )
+        
+        # Entferne leere Zeilen
+        df = df.dropna(how='all')
+        
+        # Entferne Zeilen wo CN_code leer ist
+        df = df[df['CN_code'].notna() & (df['CN_code'].astype(str).str.strip() != '')]
+        
+        # Wenn DataFrame leer ist nach Bereinigung, überspringe
+        if len(df) == 0:
+            print(f"  ⚠ Page {page_num}: No valid data after cleaning - skipping")
+            return {}
         
         df['page'] = page_num
         
