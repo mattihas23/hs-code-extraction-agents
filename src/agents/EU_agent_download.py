@@ -422,22 +422,43 @@ def find_relevant_pages_node(state: ExtractionState) -> dict:
                                     "type": "text",
                                     "text": """Analyze this page from an EU Customs Tariff document.
 
-Look for:
-1. Table of Contents entries or Chapter listings
-2. Chapters related to:
-   - FOOTWEAR (shoes, boots, etc.) - Usually Chapter 64
-   - APPAREL/CLOTHING (shirts, pants, dresses, etc.) - Usually Chapters 61, 62
-   - ACCESSORIES (hats, caps, gloves, scarves, belts) - Usually Chapter 65, 42
+FIND ONLY these specific chapters:
 
-If this page contains:
-- Table of Contents with page numbers for these chapters, extract: CHAPTER_NUMBER|START_PAGE|END_PAGE
-- A chapter heading for these topics, return: CHAPTER_FOUND|PAGE_NUMBER
-- Neither, return: NONE
+**Chapter 64: FOOTWEAR**
+- Finished footwear products: shoes, boots, sandals, slippers
+- Worn on feet
+
+**Chapter 61: APPAREL - Knitted or crocheted**
+- Finished clothing articles: shirts, sweaters, dresses, underwear
+- Already manufactured clothing, NOT raw fabric
+
+**Chapter 62: APPAREL - Not knitted**
+- Finished clothing articles: jackets, trousers, coats, suits
+- Already manufactured clothing, NOT raw fabric
+
+**Chapter 65: ACCESSORIES - Headgear**
+- Hats, caps, berets (worn on head)
+
+**Chapter 42: ACCESSORIES - Leather goods**
+- Belts, gloves (clothing accessories only)
+
+EXCLUDE (DO NOT extract):
+❌ Chapter 50-60: Raw fabrics, yarns, threads, knitted/crocheted FABRICS
+❌ Chapter 63: Blankets, bed linens, towels, curtains (household textiles)
+❌ Chapters with "fabric", "textile material", "woven fabric"
+
+If this page shows Table of Contents for chapters 61, 62, 64, 65, or 42:
+Extract: CHAPTER_NUMBER|START_PAGE|END_PAGE
+
+If this page shows a chapter heading:
+Return: CHAPTER_FOUND|PAGE_NUMBER
+
+Otherwise: NONE
 
 Examples:
 61|350|380
+62|381|420
 64|450|475
-CHAPTER_FOUND|350
 NONE
 
 RESPONSE:"""
