@@ -793,8 +793,29 @@ def cleanup_driver(state: ExtractionState) -> dict:
     
     return {}
 
+def categorize_hs_code(hs_code):
+    """Determine category based on HS code"""
+    if pd.isna(hs_code):
+        return "UNKNOWN"
+    
+    hs_str = str(hs_code).strip()
+    
+    # Extract first 2 digits
+    if len(hs_str) >= 2:
+        chapter = hs_str[:2]
+        
+        if chapter == '61' or chapter == '62':
+            return "APPAREL"
+        elif chapter == '64':
+            return "FOOTWEAR"
+        elif chapter == '65':
+            return "ACCESSORIES"
+    
+    return "UNKNOWN"
+
+
 def save_results(state: ExtractionState) -> dict:
-    """Save final results"""
+    """Save final results with date and category columns"""
     print(f"\n{'='*60}")
     print(f"FINAL RESULTS")
     print(f"{'='*60}")
@@ -810,17 +831,37 @@ def save_results(state: ExtractionState) -> dict:
             for error in state["errors"]:
                 print(f"  - {error}")
         
+        # Add date column
+        from datetime import datetime
+        current_date = datetime.now().strftime("%Y-%m-%d")
+        final['Date'] = current_date
+        
+        # Rename CN_code to HS_Code
+        if 'CN_code' in final.columns:
+            final = final.rename(columns={'CN_code': 'HS_Code'})
+        
+        # Add category column based on HS code
+        final['Category'] = final['HS_Code'].apply(categorize_hs_code)
+        
+        # Reorder columns: Date, Category, HS_Code, Description, Duty_rate, Unit, page
+        column_order = ['Date', 'Category', 'HS_Code', 'Description', 'Duty_rate', 'Unit', 'page']
+        # Only include columns that exist
+        column_order = [col for col in column_order if col in final.columns]
+        final = final[column_order]
+        
         print(f"\nPreview:")
         print(final.head(20))
         
-        # Bestimme Zielverzeichnis basierend auf Eval_state
+        print(f"\nCategory breakdown:")
+        print(final['Category'].value_counts())
+        
+        # Determine output directory based on Eval_state
         if Eval_state:
             output_dir = EVAL_DIR
         else:
             output_dir = DATA_DIR
         
-        # Erstelle Dateinamen mit Timestamp und Modell
-        from datetime import datetime
+        # Create filename with timestamp and model
         timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
         filename = f"eu_tariff_data_{MODEL}_{timestamp}.xlsx"
         output_path = output_dir / filename
