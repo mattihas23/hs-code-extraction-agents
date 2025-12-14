@@ -14,7 +14,10 @@ countries_dict = {"japan": "jp"}
 country_to_check = "japan"
 
 #model to check in evaluation
-model = "gemini-flash"
+model = "gpt-4o-mini"
+
+#version of the agent
+version_of_the_agent = "jp_agent_v2"
 
 
 def get_validation_data_set(country):
@@ -37,7 +40,7 @@ validation_df = get_validation_data_set(country_to_check)
 
 
 
-def get_eval_data_set(country, model, n ):
+def get_eval_data_set(country, model, version, n ):
     """this function should return the last n eval filepaths"""
 
     path = Path(EVAL_DIR)
@@ -45,7 +48,7 @@ def get_eval_data_set(country, model, n ):
 
     relevant_path = [
         f for f in excel_files 
-        if countries_dict[country] in f.name and model in f.name
+        if countries_dict[country] in f.name and model in f.name and version in f.name
     ]
     #sort the relevant_paths
     relevant_path = sorted(relevant_path, key=lambda x: x.name, reverse=True)
@@ -56,7 +59,7 @@ def get_eval_data_set(country, model, n ):
     return relevant_path
 
 #eventually n has to be adapted
-eval_paths = get_eval_data_set(country_to_check, model, 2)
+eval_paths = get_eval_data_set(country_to_check, model, version_of_the_agent, 12)
 
 
 
@@ -122,7 +125,7 @@ print(validation)
 
 # Configuration
 ACCURACY = validation['f1']
-AVG_COST_PER_RUN = 0.0006  # Set your average cost per run in USD
+AVG_COST_PER_RUN = 0.003482  # Set your average cost per run in USD
 TOTAL_RUNS = len(eval_paths)
 PERFECTLY_CORRECT_RUNS = validation['perfectly_correct_runs']
 

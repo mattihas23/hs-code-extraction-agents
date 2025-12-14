@@ -15,8 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.utils.paths import ENV_FILE, EVAL_DIR, DATA_DIR, LS_JAPAN, LS_EU
 #from src.agents.Japan_agent_chapter_6_4_4 import main
-from src.agents.EU_agent_download import main
-
+#from src.agents.EU_agent_download import main
+from src.agents.JP_Reflection import main
 load_dotenv(dotenv_path=ENV_FILE)
 
 
@@ -25,17 +25,17 @@ client = Client(api_key=os.getenv("LANGCHAIN_API_KEY"))
 
 
 #define the project name
-Project_name = LS_EU
-llm = "haiku"
-version_of_the_agent = "jp_agent_v1"
-run_agents = False
+Project_name = LS_JAPAN
+llm = "gemini-flash"
+version_of_the_agent = "jp_agent_v2"
+run_agents = True
 
 # LLM Pricing (pro 1 Million Tokens)
 LLM_PRICING = {
     # Anthropic Claude
-    "haiku": {                     #claude-haiku-4
-        "input": 1.00,    # $1/1M tokens
-        "output": 5.00    # $5/1M tokens
+    "haiku": {                     #claude-haiku-3.5
+        "input": 0.80,    # $1/1M tokens
+        "output": 4.00    # $5/1M tokens
     },
     "claude-sonnet-4": {
         "input": 3.00,    # $3/1M tokens
@@ -59,7 +59,7 @@ LLM_PRICING = {
         "input": 0.50,    # $0.50/1M tokens
         "output": 1.50    # $1.50/1M tokens
     },
-    "gemini-2.0-flash": {
+    "gemini-flash": {
     "input": 0.1,           #haiku pendent
     "output": 0.4
   }
@@ -101,6 +101,7 @@ completion_tokens_list = []
 total_tokens_list = []
 latency_list = []
 cost_list = []
+successful_runs = 0
 
 pricing = LLM_PRICING[llm]
 
@@ -113,6 +114,14 @@ for run in runs:
     prompt_tokens_list.append(prompt_tok)
     completion_tokens_list.append(completion_tok)
     total_tokens_list.append(total_tok)
+    
+    # Check if run was successful (has output and no error)
+    if hasattr(run, 'status') and run.status == 'success':
+        successful_runs += 1
+    elif hasattr(run, 'error') and run.error is None and completion_tok > 0:
+        successful_runs += 1
+    elif completion_tok > 0:  # Has output tokens = likely successful
+        successful_runs += 1
     
     # Latency
     if run.start_time and run.end_time:
@@ -127,6 +136,10 @@ for run in runs:
 
 # Statistiken berechnen
 print(f"=== Statistiken über {len(runs)} Runs ===\n")
+
+print(f"Success Rate:")
+print(f"  Successful Runs: {successful_runs}/{len(runs)}")
+print(f"  Success Rate: {(successful_runs/len(runs))*100:.1f}%\n")
 
 print(f"Input Tokens:")
 print(f"  Mittelwert: {statistics.mean(prompt_tokens_list):.0f} ± {statistics.stdev(prompt_tokens_list):.0f}")
@@ -149,8 +162,9 @@ print(f"  Median: {statistics.median(latency_list):.2f}")
 print(f"  Range: {min(latency_list):.2f} - {max(latency_list):.2f}\n")
 
 print(f"Kosten (USD):")
-print(f"  Mittelwert pro 100 Runs: ${statistics.mean(cost_list)*100:.4f} ± ${statistics.stdev(cost_list)*100:.4f}")
-print(f"  Median pro 100 Runs: ${statistics.median(cost_list)*100:.4f}")
+print(f"  Average Cost per Run: ${statistics.mean(cost_list):.6f} ± ${statistics.stdev(cost_list):.6f}")
+print(f"  Median per Run: ${statistics.median(cost_list):.6f}")
 print(f"  Total ({len(runs)} Runs): ${sum(cost_list):.6f}")
-print(f"  Range: ${min(cost_list)*100:.4f} - ${max(cost_list)*100:.4f} (per 100)")
+print(f"  Projected Cost per 100 Runs: ${statistics.mean(cost_list)*100:.4f} ± ${statistics.stdev(cost_list)*100:.4f}")
+print(f"  Range: ${min(cost_list):.6f} - ${max(cost_list):.6f}")
 

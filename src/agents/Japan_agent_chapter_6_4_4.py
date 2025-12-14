@@ -28,10 +28,10 @@ from config.llm_config import get_llm
 from src.utils.paths import ENV_FILE, EVAL_DIR, DATA_DIR, LS_JAPAN
 
 #Eval yes or no
-Eval_state = False
+Eval_state = True
 
 #define the model for the agent
-MODEL = "haiku"
+MODEL = "gemini-flash"
 
 #define the langsmith project name
 
@@ -122,7 +122,7 @@ TASK:
 IMPORTANT: Return ONLY the URL, nothing else.
 
 HTML Content:
-{state['html_content'][:10000]}
+{state['html_content']}
 
 URL:"""
     

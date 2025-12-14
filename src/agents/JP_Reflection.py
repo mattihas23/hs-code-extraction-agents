@@ -18,6 +18,7 @@ from langchain_core.messages import HumanMessage
 import re
 import json
 import sys
+from pydantic import BaseModel, HttpUrl, field_validator, ValidationError
 
 # Add parent directory to path for imports
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
@@ -28,13 +29,12 @@ from config.llm_config import get_llm
 from src.utils.paths import ENV_FILE, EVAL_DIR, DATA_DIR, LS_JAPAN
 
 #Eval yes or no
-Eval_state = False
+Eval_state = True
 
 #define the model for the agent
-MODEL = "haiku"
+MODEL = "gemini-flash"
 
 #define the langsmith project name
-
 
 os.environ["LANGCHAIN_PROJECT"] = LS_JAPAN
 
@@ -47,6 +47,60 @@ print(f"this is the dotenv path: {ENV_FILE}")
 # Load environment variables
 load_dotenv(dotenv_path=ENV_FILE)
 print(f"LANGCHAIN_PROJECT: {os.getenv('LANGCHAIN_PROJECT')}")
+
+
+# Pydantic Model for Tariff Link Validation
+class TariffLinkValidator(BaseModel):
+    url: HttpUrl
+    year: int
+    month: int
+    day: int
+    
+    @field_validator('url')
+    @classmethod
+    def validate_japan_customs_url(cls, v):
+        """Validate that URL points to Japan Customs with date pattern"""
+        url_str = str(v)
+        
+        # Check domain
+        if 'customs.go.jp' not in url_str:
+            raise ValueError('URL must point to customs.go.jp domain')
+        
+        # Check path
+        if '/english/tariff/' not in url_str:
+            raise ValueError('URL must contain /english/tariff/ path')
+        
+        # Check date pattern (YYYY_MM_DD)
+        date_pattern = r'/(\d{4})_(\d{2})_(\d{2})/'
+        if not re.search(date_pattern, url_str):
+            raise ValueError('URL must contain date pattern (YYYY_MM_DD), e.g., /2025_04_01/')
+        
+        return v
+    
+    @field_validator('year')
+    @classmethod
+    def validate_year(cls, v):
+        """Validate year is reasonable"""
+        current_year = datetime.now().year
+        if v < 2020 or v > current_year + 1:
+            raise ValueError(f'Year must be between 2020 and {current_year + 1}')
+        return v
+    
+    @field_validator('month')
+    @classmethod
+    def validate_month(cls, v):
+        """Validate month is 1-12"""
+        if v < 1 or v > 12:
+            raise ValueError('Month must be between 1 and 12')
+        return v
+    
+    @field_validator('day')
+    @classmethod
+    def validate_day(cls, v):
+        """Validate day is 1-31"""
+        if v < 1 or v > 31:
+            raise ValueError('Day must be between 1 and 31')
+        return v
 
 
 # State Definition
@@ -106,10 +160,6 @@ def extract_tariff_link_node(state: ScraperState) -> ScraperState:
     print("Node 2: Extracting tariff link with AI...")
     
     current_year = datetime.now().year
-    api_key = os.environ.get("ANTHROPIC_API_KEY")
-    
-    if not api_key:
-        return {**state, "error": "Anthropic API key not found"}
     
     # LangChain ChatAnthropic - using config
     llm = get_llm(MODEL)
@@ -128,7 +178,7 @@ TASK:
 IMPORTANT: Return ONLY the URL, nothing else.
 
 HTML Content:
-{state['html_content'][:10000]}
+{state['html_content']}
 
 URL:"""
     
@@ -170,52 +220,67 @@ URL:"""
         }
 
 
-# Reflection 1: Validate extracted tariff link
+# Reflection 1: Validate extracted tariff link with Pydantic
 def reflect_tariff_link_node(state: ScraperState) -> ScraperState:
-    """Reflects on the extracted tariff link quality"""
-    print("Reflection 1: Validating tariff link...")
+    """Validates tariff link using Pydantic for strict type checking"""
+    print("Reflection 1: Validating tariff link with Pydantic...")
     
     tariff_link = state.get("tariff_link", "")
+    year = state.get("tariff_year", 0)
+    month = state.get("tariff_month", 0)
+    day = state.get("tariff_day", 0)
     
-    llm = get_llm(MODEL)
-    
-    prompt = f"""You are validating a tariff link extraction.
-
-EXTRACTED LINK: {tariff_link}
-
-VALIDATION CHECKS:
-1. Does it contain a valid date pattern (YYYY_MM_DD)?
-2. Does it point to Japan customs website (customs.go.jp)?
-3. Does it include "/english/tariff/"?
-4. Is it a complete URL starting with https://?
-
-RESPOND:
-QUALITY: GOOD or NEEDS_REFINEMENT
-REASON: Brief explanation
-
-RESPONSE:"""
+    current_iteration = state.get("link_reflection_iterations", 0) + 1
     
     try:
-        response = llm.invoke([HumanMessage(content=prompt)])
-        feedback = response.content.strip()
-        print(f"Link validation: {feedback}")
+        # Pydantic Validation
+        validated_link = TariffLinkValidator(
+            url=tariff_link,
+            year=year,
+            month=month,
+            day=day
+        )
         
-        needs_refinement = "NEEDS_REFINEMENT" in feedback
-        current_iteration = state.get("link_reflection_iterations", 0) + 1
-        
-        # Max 2 iterations
-        if current_iteration >= 2:
-            needs_refinement = False
+        print(f"✓ Pydantic Validation PASSED:")
+        print(f"  URL: {validated_link.url}")
+        print(f"  Date: {validated_link.year}-{validated_link.month:02d}-{validated_link.day:02d}")
+        print(f"  Domain: customs.go.jp ✓")
+        print(f"  Path: /english/tariff/ ✓")
         
         return {
             **state,
-            "needs_refinement": needs_refinement,
+            "needs_refinement": False,
             "link_reflection_iterations": current_iteration,
-            "reflection_feedback": feedback
+            "reflection_feedback": "Pydantic validation passed - URL is valid"
         }
+        
+    except ValidationError as e:
+        # Pydantic validation failed - CRITICAL ERROR, stop agent
+        print(f"\n{'='*60}")
+        print(f"✗ CRITICAL: Pydantic Validation FAILED")
+        print(f"{'='*60}")
+        for error in e.errors():
+            print(f"  - {error['loc'][0]}: {error['msg']}")
+        print(f"{'='*60}")
+        print(f"Agent terminated due to invalid tariff link.")
+        print(f"{'='*60}\n")
+        
+        return {
+            **state,
+            "error": f"CRITICAL: Pydantic validation failed - {str(e)}",
+            "needs_refinement": False,
+            "link_reflection_iterations": current_iteration,
+            "reflection_feedback": f"Pydantic validation failed: {str(e)}"
+        }
+    
     except Exception as e:
-        print(f"Reflection error: {e}")
-        return {**state, "needs_refinement": False, "link_reflection_iterations": 1}
+        print(f"✗ Reflection error: {e}")
+        return {
+            **state,
+            "needs_refinement": False,
+            "link_reflection_iterations": current_iteration,
+            "reflection_feedback": f"Reflection error: {e}"
+        }
 
 
 # Node 3: Open Tariff Link
@@ -289,13 +354,9 @@ def extract_tables_node(state: ScraperState) -> ScraperState:
 def check_for_relevant_column(state: ScraperState) -> ScraperState:
     """Filter for footwear, apparel, and accessories - WITH LANGSMITH TRACKING"""
     print("Node 5: AI Filter for footwear, apparel, and accessories...")
-
-    api_key = os.environ.get("ANTHROPIC_API_KEY")
-    if not api_key:
-        return {**state, "error": "Anthropic API key not found"}
     
     # LangChain ChatAnthropic - using config
-    llm = get_llm(MODEL)  # Erhöht für mehr Kategorien
+    llm = get_llm(MODEL)
     
     subset_tables = []
 
@@ -303,24 +364,40 @@ def check_for_relevant_column(state: ScraperState) -> ScraperState:
         # Konvertiere DataFrame zu String für AI
         table_str = df.to_string(index=True, max_rows=None)
         
-        # Erweiterter Prompt für alle drei Kategorien
-        prompt = f"""Analyze this table and find ALL rows related to these categories:
+        # Extremely strict prompt - ONLY footwear, apparel, and clothing accessories
+        prompt = f"""STRICT FILTERING TASK - Only extract these THREE categories:
 
-1. FOOTWEAR: shoes, boots, sandals, slippers, sneakers, etc.
-2. APPAREL: clothing, shirts, pants, dresses, jackets, coats, suits, etc.
-3. ACCESSORIES: hats, caps, gloves, scarves, belts, ties, etc.
+**CATEGORY 1: FOOTWEAR** (Chapter 64)
+✓ ONLY items worn on feet: shoes, boots, sandals, slippers, sneakers
+✗ NOT: shoe parts, shoe-making materials
 
-For EACH row you find, return in this format:
+**CATEGORY 2: APPAREL** (Chapters 61, 62)
+✓ ONLY clothing worn on the body: shirts, pants, dresses, jackets, coats, suits, sweaters, skirts, underwear
+✗ NOT: fabric, yarn, blankets, towels, bedding, curtains, household textiles
+
+**CATEGORY 3: ACCESSORIES** (Chapters 65, 42 - clothing accessories only)
+✓ ONLY items worn WITH clothing:
+  - Headgear: hats, caps, berets (Chapter 65)
+  - Hand: gloves, mittens
+  - Neck: scarves, neckties, bow ties
+  - Waist: belts
+✗ NOT: bags, luggage, umbrellas, wallets, purses, handbags
+
+CRITICAL EXCLUSIONS (ignore completely):
+❌ Blankets, bed linens, towels (Chapter 63)
+❌ Carpets, rugs, mats (Chapter 57)  
+❌ Umbrellas, walking sticks (Chapter 66)
+❌ Bags, suitcases, backpacks (Chapter 42 - travel goods)
+❌ Fabric, yarn, thread (Chapters 50-56)
+❌ Jewelry, watches, eyewear
+❌ Industrial equipment, safety gear
+
+RESPONSE FORMAT:
 ROW_INDEX|CATEGORY
 
-Where CATEGORY is one of: FOOTWEAR, APPAREL, ACCESSORIES
+Where CATEGORY must be EXACTLY: FOOTWEAR, APPAREL, or ACCESSORIES
 
-Example format:
-5|FOOTWEAR
-7|APPAREL
-12|ACCESSORIES
-
-If no relevant rows exist, return "NONE".
+If NOTHING matches these three categories, return: NONE
 
 TABLE:
 {table_str}
@@ -346,15 +423,31 @@ RESULTS:"""
                         rows_data.append((row_idx, category))
                 
                 if rows_data:
-                    # Extrahiere Indices
+                    # Extrahiere Indices und Kategorien
                     indices = [row[0] for row in rows_data]
                     categories = [row[1] for row in rows_data]
                     
+                    # DOUBLE CHECK: Validate categories are in allowed list
+                    ALLOWED_CATEGORIES = ['FOOTWEAR', 'APPAREL', 'ACCESSORIES']
+                    valid_rows = []
+                    valid_categories = []
+                    
+                    for idx, cat in zip(indices, categories):
+                        if cat in ALLOWED_CATEGORIES:
+                            valid_rows.append(idx)
+                            valid_categories.append(cat)
+                        else:
+                            print(f"  ⚠ Rejected invalid category: '{cat}' at row {idx}")
+                    
+                    if not valid_rows:
+                        print(f"✗ Table {idx}: No valid categories after filtering")
+                        continue
+                    
                     # Filter DataFrame
-                    filtered_df = df.iloc[indices].copy()
+                    filtered_df = df.iloc[valid_rows].copy()
                     
                     # Füge Kategorie-Spalte hinzu
-                    filtered_df['CATEGORY'] = categories
+                    filtered_df['CATEGORY'] = valid_categories
                     
                     subset_tables.append(filtered_df)
                     
@@ -670,6 +763,11 @@ def cleanup_node(state: ScraperState) -> ScraperState:
 # Router: Decide whether to retry or finish
 def should_retry_extraction(state: ScraperState) -> str:
     """Decides whether to retry data extraction based on reflection feedback"""
+    # Check for critical errors first
+    if state.get("error"):
+        print(f"  [Reflection Router] Critical error detected - aborting workflow")
+        return "finish"
+    
     needs_refinement = state.get("needs_refinement", False)
     iterations = state.get("reflection_iterations", 0)
     
