@@ -128,10 +128,14 @@ def extract_specific_tables_to_excel(html_file, output_file, target_table_number
                 if not col1 and not col2:
                     continue
                 
+                # Skip rows without HS_Code
+                if not col1:
+                    continue
+                
                 # Add to data
                 table_data.append({
-                    'KN-Code': col1,
-                    'Warenbezeichnung': col2,
+                    'HS_Code': col1,
+                    'Description': col2,
                     'Zollsatz': col3,
                     'Maßeinheit': col4
                 })
@@ -160,7 +164,7 @@ def extract_specific_tables_to_excel(html_file, output_file, target_table_number
             
             df_all = pd.DataFrame(all_data)
             # Reorder columns
-            df_all = df_all[['Table_Number', 'Chapter_Info', 'KN-Code', 'Warenbezeichnung', 'Zollsatz', 'Maßeinheit']]
+            df_all = df_all[['Table_Number', 'Chapter_Info', 'HS_Code', 'Description', 'Zollsatz', 'Maßeinheit']]
             df_all.to_excel(writer, sheet_name='All Tables', index=False)
             
             # Save each table separately
@@ -205,7 +209,7 @@ if __name__ == "__main__":
     
     # Step 2: Extract specific tables to Excel
     print("\nStep 2: Extracting tables 68, 69, 71, 72 to Excel...")
-    output_file = VALIDATION_DATA_DIR / "eu_tables_68_69_71_72.xlsx"
+    output_file = VALIDATION_DATA_DIR / "eu_validation.xlsx"
     
     success = extract_specific_tables_to_excel(html_file, output_file, target_table_numbers=[68, 69, 71, 72])
     
