@@ -422,42 +422,22 @@ def find_relevant_pages_node(state: ExtractionState) -> dict:
                                     "type": "text",
                                     "text": """Analyze this page from an EU Customs Tariff document.
 
-FIND ONLY these specific chapters:
+Look for:
+1. Table of Contents entries or Chapter listings
+2. Chapters related to:
+   - FOOTWEAR (shoes, boots, etc.) - Usually Chapter 64
+   - APPAREL/CLOTHING (shirts, pants, dresses, etc.) - Usually Chapters 61, 62
+   - ACCESSORIES (hats, caps, gloves, scarves, belts) - Usually Chapter 65, 42
 
-**Chapter 64: FOOTWEAR**
-- Finished footwear products: shoes, boots, sandals, slippers
-- Worn on feet
-
-**Chapter 61: APPAREL - Knitted or crocheted**
-- Finished clothing articles: shirts, sweaters, dresses, underwear
-- Already manufactured clothing, NOT raw fabric
-
-**Chapter 62: APPAREL - Not knitted**
-- Finished clothing articles: jackets, trousers, coats, suits
-- Already manufactured clothing, NOT raw fabric
-
-**Chapter 65: ACCESSORIES - Headgear**
-- Hats, caps, berets (worn on head)
-
-EXCLUDE (DO NOT extract):
-❌ Chapter 42: Leather goods, bags, suitcases
-❌ Chapter 50-60: Raw fabrics, yarns, threads, knitted/crocheted FABRICS
-❌ Chapter 63: Blankets, bed linens, towels, curtains (household textiles)
-❌ Chapters with "fabric", "textile material", "woven fabric"
-
-If this page shows Table of Contents for chapters 61, 62, 64, or 65 ONLY:
-Extract: CHAPTER_NUMBER|START_PAGE|END_PAGE
-
-If this page shows a chapter heading:
-Return: CHAPTER_FOUND|PAGE_NUMBER
-
-Otherwise: NONE
+If this page contains:
+- Table of Contents with page numbers for these chapters, extract: CHAPTER_NUMBER|START_PAGE|END_PAGE
+- A chapter heading for these topics, return: CHAPTER_FOUND|PAGE_NUMBER
+- Neither, return: NONE
 
 Examples:
 61|350|380
-62|381|420
 64|450|475
-65|476|490
+CHAPTER_FOUND|350
 NONE
 
 RESPONSE:"""
@@ -489,9 +469,6 @@ RESPONSE:"""
                     
                     print(f"  Page {img_data['page_num']} - LLM: {response_text}")
                     
-                    # Whitelist - Only chapters 61, 62, 64, 65 (NO 42!)
-                    ALLOWED_CHAPTERS = ['61', '62', '64', '65']
-                    
                     # Parse response
                     if response_text != "NONE":
                         if "|" in response_text:
@@ -508,12 +485,6 @@ RESPONSE:"""
                                         # TOC-Eintrag mit Range
                                         try:
                                             chapter = parts[0].strip()
-                                            
-                                            # FILTER: Nur erlaubte Kapitel (ohne 42!)
-                                            if chapter not in ALLOWED_CHAPTERS:
-                                                print(f"    ⚠ Skipping Chapter {chapter} (not in whitelist)")
-                                                continue
-                                            
                                             start_page = int(parts[1].strip())
                                             end_page = int(parts[2].strip()) if len(parts) > 2 and parts[2].strip().isdigit() else start_page + 30
                                             
@@ -703,55 +674,22 @@ Example:
         }
 
 def parse_csv(state: ExtractionState) -> dict:
-    """Parse CSV response and filter out non-table content"""
+    """Parse CSV response"""
     csv_text = state.get("csv_text")
     page_num = state["current_page"]
     
     if not csv_text:
-        print(f"  ⚠ No CSV text to parse")
-        return {}
-    
-    # Check if LLM says there's no table
-    if "no customs tariff table" in csv_text.lower() or "no table" in csv_text.lower():
-        print(f"  ⚠ Page {page_num}: No tariff table found - skipping")
         return {}
     
     try:
         print(f"  Parsing pipe-delimited data...")
         
-        # Bereinige den Text: Entferne einleitende Zeilen ohne Pipe-Delimiter
-        lines = csv_text.strip().split('\n')
-        cleaned_lines = []
-        
-        for line in lines:
-            # Nur Zeilen behalten, die mindestens ein Pipe (|) enthalten
-            if '|' in line:
-                cleaned_lines.append(line)
-        
-        # Wenn keine validen Zeilen gefunden wurden
-        if not cleaned_lines:
-            print(f"  ⚠ Page {page_num}: No valid pipe-delimited data found - skipping")
-            return {}
-        
-        cleaned_text = '\n'.join(cleaned_lines)
-        
         df = pd.read_csv(
-            StringIO(cleaned_text),
+            StringIO(csv_text),
             sep='|',
             names=['CN_code', 'Description', 'Duty_rate', 'Unit'],
             engine='python'
         )
-        
-        # Entferne leere Zeilen
-        df = df.dropna(how='all')
-        
-        # Entferne Zeilen wo CN_code leer ist
-        df = df[df['CN_code'].notna() & (df['CN_code'].astype(str).str.strip() != '')]
-        
-        # Wenn DataFrame leer ist nach Bereinigung, überspringe
-        if len(df) == 0:
-            print(f"  ⚠ Page {page_num}: No valid data after cleaning - skipping")
-            return {}
         
         df['page'] = page_num
         
@@ -793,29 +731,8 @@ def cleanup_driver(state: ExtractionState) -> dict:
     
     return {}
 
-def categorize_hs_code(hs_code):
-    """Determine category based on HS code"""
-    if pd.isna(hs_code):
-        return "UNKNOWN"
-    
-    hs_str = str(hs_code).strip()
-    
-    # Extract first 2 digits
-    if len(hs_str) >= 2:
-        chapter = hs_str[:2]
-        
-        if chapter == '61' or chapter == '62':
-            return "APPAREL"
-        elif chapter == '64':
-            return "FOOTWEAR"
-        elif chapter == '65':
-            return "ACCESSORIES"
-    
-    return "UNKNOWN"
-
-
 def save_results(state: ExtractionState) -> dict:
-    """Save final results with date and category columns"""
+    """Save final results"""
     print(f"\n{'='*60}")
     print(f"FINAL RESULTS")
     print(f"{'='*60}")
@@ -831,37 +748,17 @@ def save_results(state: ExtractionState) -> dict:
             for error in state["errors"]:
                 print(f"  - {error}")
         
-        # Add date column
-        from datetime import datetime
-        current_date = datetime.now().strftime("%Y-%m-%d")
-        final['Date'] = current_date
-        
-        # Rename CN_code to HS_Code
-        if 'CN_code' in final.columns:
-            final = final.rename(columns={'CN_code': 'HS_Code'})
-        
-        # Add category column based on HS code
-        final['Category'] = final['HS_Code'].apply(categorize_hs_code)
-        
-        # Reorder columns: Date, Category, HS_Code, Description, Duty_rate, Unit, page
-        column_order = ['Date', 'Category', 'HS_Code', 'Description', 'Duty_rate', 'Unit', 'page']
-        # Only include columns that exist
-        column_order = [col for col in column_order if col in final.columns]
-        final = final[column_order]
-        
         print(f"\nPreview:")
         print(final.head(20))
         
-        print(f"\nCategory breakdown:")
-        print(final['Category'].value_counts())
-        
-        # Determine output directory based on Eval_state
+        # Bestimme Zielverzeichnis basierend auf Eval_state
         if Eval_state:
             output_dir = EVAL_DIR
         else:
             output_dir = DATA_DIR
         
-        # Create filename with timestamp and model
+        # Erstelle Dateinamen mit Timestamp und Modell
+        from datetime import datetime
         timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
         filename = f"eu_tariff_data_{MODEL}_{timestamp}.xlsx"
         output_path = output_dir / filename
