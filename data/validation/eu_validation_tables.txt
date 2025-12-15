@@ -1,7 +1,7 @@
 ================================================================================
 EU VALIDATION DATA - EXTRACTED TABLES
 Source: https://publications.europa.eu/resource/cellar/bb24a915-9729-11ef-a130-01aa75ed71a1.0004.03/DOC_1
-Extraction Date: 2025-12-15 01:48:51.608272
+Extraction Date: 2025-12-15 11:03:57.286611
 Total Tables Found: 2435
 ================================================================================
 
