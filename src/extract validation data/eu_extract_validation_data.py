@@ -1,226 +1,208 @@
+from bs4 import BeautifulSoup
 import requests
+import pandas as pd
 import sys
 from pathlib import Path
 import re
-from bs4 import BeautifulSoup
-import pandas as pd
 
 # Add parent directory to path for imports
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 from src.utils.paths import VALIDATION_DATA_DIR
 
-path = "https://publications.europa.eu/resource/cellar/bb24a915-9729-11ef-a130-01aa75ed71a1.0004.03/DOC_1"
+
+path_1 = "https://publications.europa.eu/resource/cellar/bb24a915-9729-11ef-a130-01aa75ed71a1.0004.03/DOC_1"
 
 
-def download_html_from_url(url, output_file):
+def extract_chapters_from_url(url, target_chapters=[64, 61, 62, 65]):
     """
-    Download HTML content from URL and save as TXT file
+    Extract specific chapters from EU Tariff URL
     
     Args:
-        url: URL to download from
-        output_file: Path where to save the HTML content
+        url: URL to EU tariff document
+        target_chapters: List of chapter numbers to extract
     
     Returns:
-        True if successful, False otherwise
+        DataFrame with extracted data
     """
-    print(f"Downloading HTML from: {url}")
+    print(f"Fetching HTML from: {url}")
     
     try:
-        response = requests.get(url, timeout=60)
+        # Fetch HTML
+        response = requests.get(url, timeout=30)
         response.raise_for_status()
         html_content = response.text
         
-        print(f"✓ Downloaded {len(html_content)} characters")
+        print(f"✓ HTML fetched ({len(html_content)} characters)")
         
-        # Save to file
-        with open(output_file, 'w', encoding='utf-8') as f:
-            f.write(html_content)
-        
-        print(f"✓ Saved HTML to {output_file}")
-        return True
-        
-    except Exception as e:
-        print(f"✗ Error downloading HTML: {e}")
-        import traceback
-        traceback.print_exc()
-        return False
-
-
-def extract_specific_tables_to_excel(html_file, output_file, target_table_numbers=[68, 69, 71, 72]):
-    """
-    Extract specific table numbers from HTML file and save as Excel file
-    
-    Args:
-        html_file: Path to HTML file containing the tables
-        output_file: Path where to save the Excel file
-        target_table_numbers: List of table numbers (not chapters!) to extract
-    
-    Returns:
-        True if successful, False otherwise
-    """
-    print(f"\nReading HTML from: {html_file}")
-    print(f"Target tables: {target_table_numbers}")
-    
-    try:
-        # Read HTML file
-        with open(html_file, 'r', encoding='utf-8') as f:
-            html_content = f.read()
-        
-        print(f"✓ HTML loaded ({len(html_content)} characters)")
-        
-        # Parse HTML
+        # Parse with BeautifulSoup
         soup = BeautifulSoup(html_content, "html.parser")
         
-        # Find ALL tables with class 'oj-table'
-        tables = soup.find_all('table', class_='oj-table')
-        print(f"✓ Found {len(tables)} tables total")
+        # Find all table rows
+        rows = soup.find_all('tr', class_='oj-table')
+        print(f"✓ Found {len(rows)} table rows")
         
-        # Collect data for each target table
-        tables_data = {}
+        # Extract data
+        all_data = []
+        current_chapter = None
+        current_hs_code = None
         
-        # Process only the target tables
-        for table_num in target_table_numbers:
-            table_idx = table_num - 1  # Convert to 0-based index
+        for row in rows:
+            cells = row.find_all('td', class_='oj-table')
             
-            if table_idx >= len(tables):
-                print(f"⚠ Table {table_num} not found (only {len(tables)} tables exist)")
+            if len(cells) < 2:
                 continue
             
-            table = tables[table_idx]
-            print(f"✓ Processing table {table_num}")
+            # First column (HS Code or Chapter heading)
+            first_col = cells[0].get_text(strip=True)
             
-            # Try to find chapter information before this table
-            chapter_info = ""
-            prev_element = table.find_previous('p', class_='oj-ti-grseq-1')
-            if prev_element:
-                text = prev_element.get_text(strip=True)
-                if 'KAPITEL' in text:
-                    chapter_info = text
+            # Second column (Description)
+            second_col = cells[1].get_text(strip=True)
             
-            # Find all rows in this table
-            rows = table.find_all('tr', class_='oj-table')
-            table_data = []
+            # Check if this is a chapter heading
+            chapter_match = re.search(r'KAPITEL\s+(\d+)', first_col, re.IGNORECASE)
+            if chapter_match:
+                chapter_num = int(chapter_match.group(1))
+                
+                # Only process target chapters
+                if chapter_num in target_chapters:
+                    current_chapter = chapter_num
+                    print(f"✓ Found Chapter {current_chapter}: {second_col[:60]}...")
+                else:
+                    current_chapter = None  # Skip other chapters
+                
+                continue
             
-            for row in rows:
-                cells = row.find_all('td', class_='oj-table')
+            # Skip if not in target chapter
+            if current_chapter is None:
+                continue
+            
+            # Extract HS Code (format: digits with spaces)
+            # Examples: "64 01 10 00", "6401 10 00", etc.
+            hs_match = re.search(r'\d{2,4}\s*\d{2}\s*\d{2}(?:\s*\d{2})?', first_col)
+            
+            if hs_match:
+                # New HS Code found
+                current_hs_code = hs_match.group().replace(' ', '')
                 
-                if len(cells) < 2:
-                    continue
+                # Normalize to 8 digits if needed
+                if len(current_hs_code) == 6:
+                    current_hs_code = current_hs_code + '00'
+                elif len(current_hs_code) == 4:
+                    current_hs_code = current_hs_code + '0000'
+            
+            # Add entry if we have both HS code and description
+            if current_hs_code and second_col and second_col.strip():
+                # Count hierarchy level (leading dashes)
+                level_match = re.match(r'^(–+|\-+)', second_col)
+                level = len(level_match.group(1)) if level_match else 0
                 
-                # Extract columns (handle different column counts)
-                col1 = cells[0].get_text(strip=True)  # KN-Code
-                col2 = cells[1].get_text(strip=True) if len(cells) > 1 else ""  # Description
-                col3 = cells[2].get_text(strip=True) if len(cells) > 2 else ""  # Tariff
-                col4 = cells[3].get_text(strip=True) if len(cells) > 3 else ""  # Unit
-                
-                # Skip header rows
-                if col1 in ['KN-Code', '1', '2', '3', '4'] or 'Warenbezeichnung' in col2:
-                    continue
-                
-                # Clean up superscripts and links from tariff column
-                col3 = re.sub(r'\(\d+\)', '', col3).strip()  # Remove footnote references
-                
-                # Clean up HTML entities and superscripts from unit column
-                col4 = col4.replace('³', '3').replace('²', '2').strip()
-                
-                # Skip completely empty rows
-                if not col1 and not col2:
-                    continue
-                
-                # Skip rows without HS_Code
-                if not col1:
-                    continue
-                
-                # Add to data
-                table_data.append({
-                    'HS_Code': col1,
-                    'Description': col2,
-                    'Zollsatz': col3,
-                    'Maßeinheit': col4
+                all_data.append({
+                    'Chapter': current_chapter,
+                    'HS_Code': current_hs_code,
+                    'Description': second_col,
+                    'Hierarchy_Level': level
                 })
-            
-            if table_data:
-                tables_data[table_num] = {
-                    'data': table_data,
-                    'chapter_info': chapter_info
-                }
-                print(f"  → Extracted {len(table_data)} rows from table {table_num}")
         
-        if not tables_data:
-            print("✗ No data found for the specified tables")
-            return False
+        # Create DataFrame
+        df = pd.DataFrame(all_data)
         
-        # Save to Excel with multiple sheets
-        with pd.ExcelWriter(output_file, engine='openpyxl') as writer:
-            # Create combined sheet
-            all_data = []
-            for table_num in sorted(tables_data.keys()):
-                for row in tables_data[table_num]['data']:
-                    row_copy = row.copy()
-                    row_copy['Table_Number'] = table_num
-                    row_copy['Chapter_Info'] = tables_data[table_num]['chapter_info']
-                    all_data.append(row_copy)
-            
-            df_all = pd.DataFrame(all_data)
-            # Reorder columns
-            df_all = df_all[['Table_Number', 'Chapter_Info', 'HS_Code', 'Description', 'Zollsatz', 'Maßeinheit']]
-            df_all.to_excel(writer, sheet_name='All Tables', index=False)
-            
-            # Save each table separately
-            for table_num in sorted(tables_data.keys()):
-                df = pd.DataFrame(tables_data[table_num]['data'])
-                sheet_name = f'Table {table_num}'
-                df.to_excel(writer, sheet_name=sheet_name, index=False)
-                print(f"  → Sheet '{sheet_name}': {len(df)} rows")
+        print(f"\n{'='*60}")
+        print(f"EXTRACTION SUMMARY")
+        print(f"{'='*60}")
+        print(f"Total entries: {len(df)}")
         
-        print(f"\n✓ Saved to Excel: {output_file}")
-        print(f"  Total tables extracted: {len(tables_data)}")
-        print(f"  Total rows: {len(all_data)}")
-        return True
+        if len(df) > 0:
+            print(f"\nBy Chapter:")
+            chapter_counts = df.groupby('Chapter').size()
+            for chapter, count in chapter_counts.items():
+                print(f"  Chapter {chapter}: {count} entries")
+            
+            print(f"\nUnique HS Codes:")
+            for chapter in target_chapters:
+                chapter_df = df[df['Chapter'] == chapter]
+                if len(chapter_df) > 0:
+                    unique_codes = chapter_df['HS_Code'].nunique()
+                    print(f"  Chapter {chapter}: {unique_codes} unique codes")
+        
+        print(f"{'='*60}\n")
+        
+        return df, html_content
         
     except Exception as e:
-        print(f"✗ Error: {e}")
+        print(f"✗ Error extracting data: {e}")
         import traceback
         traceback.print_exc()
-        return False
+        return pd.DataFrame(), None
 
 
-# Main execution
-if __name__ == "__main__":
-    print("="*60)
-    print("EU TARIFF DATA EXTRACTION")
-    print("="*60)
+# Execute extraction
+print("Starting extraction of Chapters 64, 61, 62, 65...")
+df, html_content = extract_chapters_from_url(path_1, target_chapters=[64, 61, 62, 65])
+
+# Save HTML content to TXT (for debugging)
+if html_content:
+    html_output_file = VALIDATION_DATA_DIR / "eu_validation_html.txt"
+    with open(html_output_file, 'w', encoding='utf-8') as f:
+        f.write(html_content)
+    print(f"✓ Saved HTML content to {html_output_file}")
+
+# Save extracted data
+if len(df) > 0:
+    # Save as Excel
+    excel_output_file = VALIDATION_DATA_DIR / "eu_chapters_64_61_62_65.xlsx"
+    df.to_excel(excel_output_file, index=False, engine='openpyxl')
+    print(f"✓ Saved {len(df)} entries to {excel_output_file}")
     
-    html_file = VALIDATION_DATA_DIR / "eu_validation_html.txt"
+    # Save as CSV (backup)
+    csv_output_file = VALIDATION_DATA_DIR / "eu_chapters_64_61_62_65.csv"
+    df.to_csv(csv_output_file, index=False, encoding='utf-8')
+    print(f"✓ Saved CSV backup to {csv_output_file}")
     
-    # Step 1: Download HTML if not exists
-    if not html_file.exists():
-        print("\nStep 1: Downloading HTML from URL...")
-        success = download_html_from_url(path, html_file)
-        
-        if not success:
-            print(f"\n{'='*60}")
-            print(f"DOWNLOAD FAILED")
-            print(f"{'='*60}")
-            sys.exit(1)
-    else:
-        print(f"\nStep 1: HTML file already exists: {html_file}")
+    # Save separate files per chapter
+    for chapter in [64, 61, 62, 65]:
+        chapter_df = df[df['Chapter'] == chapter]
+        if len(chapter_df) > 0:
+            chapter_file = VALIDATION_DATA_DIR / f"eu_chapter_{chapter}.xlsx"
+            chapter_df.to_excel(chapter_file, index=False, engine='openpyxl')
+            print(f"✓ Saved Chapter {chapter}: {len(chapter_df)} entries to {chapter_file}")
     
-    # Step 2: Extract specific tables to Excel
-    print("\nStep 2: Extracting tables 68, 69, 71, 72 to Excel...")
-    output_file = VALIDATION_DATA_DIR / "eu_validation.xlsx"
+    # Display preview
+    print(f"\n{'='*60}")
+    print(f"DATA PREVIEW (First 20 entries)")
+    print(f"{'='*60}")
+    print(df.head(20).to_string(index=False))
     
-    success = extract_specific_tables_to_excel(html_file, output_file, target_table_numbers=[68, 69, 71, 72])
+    # Display statistics
+    print(f"\n{'='*60}")
+    print(f"DETAILED STATISTICS")
+    print(f"{'='*60}")
     
-    if success:
-        print(f"\n{'='*60}")
-        print(f"EXTRACTION COMPLETE")
-        print(f"{'='*60}")
-        print(f"HTML file: {html_file}")
-        print(f"Excel file: {output_file}")
-    else:
-        print(f"\n{'='*60}")
-        print(f"EXTRACTION FAILED")
-        print(f"{'='*60}")
-        sys.exit(1)
+    for chapter in [64, 61, 62, 65]:
+        chapter_df = df[df['Chapter'] == chapter]
+        if len(chapter_df) > 0:
+            print(f"\n📦 CHAPTER {chapter}")
+            print(f"   Total entries: {len(chapter_df)}")
+            print(f"   Unique HS Codes: {chapter_df['HS_Code'].nunique()}")
+            print(f"   Sample HS Codes: {', '.join(chapter_df['HS_Code'].unique()[:5])}")
+            
+            # Show hierarchy levels
+            level_counts = chapter_df['Hierarchy_Level'].value_counts().sort_index()
+            print(f"   Hierarchy levels:")
+            for level, count in level_counts.items():
+                indent = "     " + "  " * level
+                print(f"{indent}Level {level}: {count} entries")
+    
+else:
+    print("\n⚠️ No data extracted!")
+    print("This could mean:")
+    print("  1. The HTML structure is different than expected")
+    print("  2. The chapters are not present in the document")
+    print("  3. The class names have changed")
+    print("\nCheck the saved HTML file for manual inspection.")
+
+print(f"\n{'='*60}")
+print(f"EXTRACTION COMPLETE")
+print(f"{'='*60}")
+
+

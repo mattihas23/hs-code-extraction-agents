@@ -34,11 +34,19 @@ from src.utils.paths import ENV_FILE, EVAL_DIR, DATA_DIR, LS_EU, EU_URL, DOWNLOA
 Eval_state = True
 
 #define the model for the agent
-MODEL_parsing = "gpt-4o-mini"
+MODEL_parsing = "haiku"
 MODEL = "haiku"
 
 #define the langsmith project name
 os.environ["LANGCHAIN_PROJECT"] = LS_EU
+
+# Configuration for LangGraph
+config = {
+    "tags": [
+        f"model:{MODEL}",
+        "eu_agent_v1"
+    ]
+}
 
 
 
@@ -422,21 +430,22 @@ def find_relevant_pages_node(state: ExtractionState) -> dict:
                                     "type": "text",
                                     "text": """Analyze this page from an EU Customs Tariff document.
 
-Look for:
-1. Table of Contents entries or Chapter listings
-2. Chapters related to:
-   - FOOTWEAR (shoes, boots, etc.) - Usually Chapter 64
-   - APPAREL/CLOTHING (shirts, pants, dresses, etc.) - Usually Chapters 61, 62
-   - ACCESSORIES (hats, caps, gloves, scarves, belts) - Usually Chapter 65, 42
+Look SPECIFICALLY for these chapters ONLY:
+- Chapter 61: Articles of apparel and clothing accessories, knitted or crocheted
+- Chapter 62: Articles of apparel and clothing accessories, not knitted or crocheted  
+- Chapter 64: Footwear, gaiters and the like
+- Chapter 65: Headgear and parts thereof
 
 If this page contains:
-- Table of Contents with page numbers for these chapters, extract: CHAPTER_NUMBER|START_PAGE|END_PAGE
-- A chapter heading for these topics, return: CHAPTER_FOUND|PAGE_NUMBER
-- Neither, return: NONE
+- Table of Contents with page numbers for chapters 61, 62, 64, or 65, extract: CHAPTER_NUMBER|START_PAGE|END_PAGE
+- A chapter heading for chapters 61, 62, 64, or 65, return: CHAPTER_FOUND|PAGE_NUMBER
+- Neither of these specific chapters, return: NONE
 
 Examples:
 61|350|380
+62|381|420
 64|450|475
+65|476|490
 CHAPTER_FOUND|350
 NONE
 
@@ -687,13 +696,41 @@ def parse_csv(state: ExtractionState) -> dict:
         df = pd.read_csv(
             StringIO(csv_text),
             sep='|',
-            names=['CN_code', 'Description', 'Duty_rate', 'Unit'],
+            names=['HS_Code', 'Description', 'Duty_rate', 'Unit'],
             engine='python'
         )
         
+        # Filter out rows without valid HS codes
+        # Valid HS codes should start with digits (e.g., 6101, 6101 20, etc.)
+        def is_valid_hs_code(code):
+            """Check if code is a valid HS code"""
+            if pd.isna(code):
+                return False
+            
+            code_str = str(code).strip()
+            
+            # Check if it starts with a digit
+            if not code_str or not code_str[0].isdigit():
+                return False
+            
+            # Check if it contains at least 4 digits (minimum HS code length)
+            digits_only = ''.join(filter(str.isdigit, code_str))
+            if len(digits_only) < 4:
+                return False
+            
+            return True
+        
+        # Apply filter
+        original_count = len(df)
+        df = df[df['HS_Code'].apply(is_valid_hs_code)].copy()
+        filtered_count = original_count - len(df)
+        
+        if filtered_count > 0:
+            print(f"  ⚠ Filtered out {filtered_count} invalid rows (text/descriptions)")
+        
         df['page'] = page_num
         
-        print(f"  ✓ Extracted {len(df)} rows")
+        print(f"  ✓ Extracted {len(df)} valid rows")
         
         return {"all_dataframes": [df]}
         
@@ -748,6 +785,43 @@ def save_results(state: ExtractionState) -> dict:
             for error in state["errors"]:
                 print(f"  - {error}")
         
+        # Add date and category columns
+        from datetime import datetime
+        current_date = datetime.now().strftime("%Y-%m-%d")
+        final['date'] = current_date
+        
+        # Determine category based on HS_Code (Chapter)
+        def get_category(hs_code):
+            """Determine category based on HS code chapter"""
+            if pd.isna(hs_code):
+                return 'Unknown'
+            
+            # Extract first 2 digits (chapter)
+            hs_str = str(hs_code).strip()
+            if len(hs_str) >= 2:
+                chapter = hs_str[:2]
+                if chapter in ['61', '62']:
+                    return 'Apparel'
+                elif chapter == '64':
+                    return 'Footwear'
+                elif chapter == '65':
+                    return 'Accessories'
+            return 'Other'
+        
+        final['category'] = final['HS_Code'].apply(get_category)
+        
+        # Filter: Keep only Apparel, Footwear, and Accessories
+        original_count = len(final)
+        final = final[final['category'].isin(['Apparel', 'Footwear', 'Accessories'])].copy()
+        filtered_count = original_count - len(final)
+        
+        if filtered_count > 0:
+            print(f"\n⚠ Filtered out {filtered_count} rows (not Apparel/Footwear/Accessories)")
+        
+        # Reorder columns: date, category, then the rest
+        column_order = ['date', 'category', 'HS_Code', 'Description', 'Duty_rate', 'Unit', 'page']
+        final = final[column_order]
+        
         print(f"\nPreview:")
         print(final.head(20))
         
@@ -758,13 +832,16 @@ def save_results(state: ExtractionState) -> dict:
             output_dir = DATA_DIR
         
         # Erstelle Dateinamen mit Timestamp und Modell
-        from datetime import datetime
         timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-        filename = f"eu_tariff_data_{MODEL}_{timestamp}.xlsx"
+        filename = f"eu_agent_v1_{MODEL}_{timestamp}.xlsx"
         output_path = output_dir / filename
         
         final.to_excel(output_path, index=False)
         print(f"\n✓ Saved to {output_path}")
+        
+        # Print category breakdown
+        print(f"\nCategory breakdown:")
+        print(final['category'].value_counts())
         
     else:
         print("\n✗ No data extracted")
@@ -845,7 +922,8 @@ def create_extraction_graph():
 # MAIN EXECUTION
 # ==========================================
 
-if __name__ == "__main__":
+def main():
+    """Main execution function for EU agent"""
     print("="*60)
     print("CLAUDE VISION TABLE EXTRACTION WITH LANGGRAPH")
     print("="*60)
@@ -874,7 +952,10 @@ if __name__ == "__main__":
     try:
         final_state = app.invoke(
             initial_state,
-            config={"recursion_limit": 500}  # Erhöhe Limit für viele Seiten
+            config={
+                "recursion_limit": 500,  # Erhöhe Limit für viele Seiten
+                **config  # Add tags configuration
+            }
         )
 
         # Optional: Als Mermaid-Code speichern
@@ -886,3 +967,7 @@ if __name__ == "__main__":
         print(f"\n✗ Workflow failed: {e}")
         import traceback
         traceback.print_exc()
+
+
+if __name__ == "__main__":
+    main()
