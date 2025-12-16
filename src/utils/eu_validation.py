@@ -125,7 +125,7 @@ print(validation)
 
 # Configuration
 ACCURACY = validation['f1']
-AVG_COST_PER_RUN = 0.003482  # Set your average cost per run in USD
+AVG_COST_PER_RUN = 0.122373  # Set your average cost per run in USD
 TOTAL_RUNS = len(eval_paths)
 PERFECTLY_CORRECT_RUNS = validation['perfectly_correct_runs']
 

@@ -35,8 +35,8 @@ from src.utils.paths import ENV_FILE, EVAL_DIR, DATA_DIR, LS_EU, EU_URL, DOWNLOA
 Eval_state = True
 
 #define the model for the agent
-MODEL_parsing = "haiku"
-MODEL = "haiku"
+MODEL_parsing = "gpt-4o-mini"
+MODEL = "gpt-4o-mini"
 
 #define the langsmith project name
 os.environ["LANGCHAIN_PROJECT"] = LS_EU
@@ -213,7 +213,7 @@ IMPORTANT: Return ONLY the complete URL or href to the English PDF file, nothing
 If it's a relative URL, return it as-is.
 
 HTML Content:
-{state['html_content'][:15000]}
+{state['html_content']}
 
 PDF LINK:"""
     

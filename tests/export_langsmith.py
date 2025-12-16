@@ -26,7 +26,7 @@ client = Client(api_key=os.getenv("LANGCHAIN_API_KEY"))
 
 #define the project name
 Project_name = LS_EU
-llm = "haiku"
+llm = "gpt-4o-mini"
 version_of_the_agent = "eu_agent_v1"
 run_agents = True
 
@@ -71,7 +71,7 @@ LLM_PRICING = {
 
 
 if run_agents:
-    for i in range(12): 
+    for i in range(2): 
         print(f"Run {i+1}/12")
         main()  
 
@@ -87,7 +87,7 @@ filter_tags = [
 runs = list(client.list_runs(
     project_name=Project_name,
     is_root=True,
-    limit=12,
+    limit=2,
     filter=f'and(has(tags, "{filter_tags[0]}"), has(tags, "{filter_tags[1]}"))'
 ))
 
