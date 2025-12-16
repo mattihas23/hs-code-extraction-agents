@@ -14,7 +14,7 @@ countries_dict = {"japan": "jp", "europa" : "eu"}
 country_to_check = "europa"
 
 #model to check in evaluation
-model = "haiku"
+model = "gpt-4o-mini"
 
 #version of the agent
 version_of_the_agent = "eu_agent_v1"

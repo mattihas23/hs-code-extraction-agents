@@ -71,7 +71,7 @@ LLM_PRICING = {
 
 
 if run_agents:
-    for i in range(2): 
+    for i in range(12): 
         print(f"Run {i+1}/12")
         main()  
 
@@ -87,7 +87,7 @@ filter_tags = [
 runs = list(client.list_runs(
     project_name=Project_name,
     is_root=True,
-    limit=2,
+    limit=12,
     filter=f'and(has(tags, "{filter_tags[0]}"), has(tags, "{filter_tags[1]}"))'
 ))
 
