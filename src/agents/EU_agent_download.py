@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage
 import sys
 from pathlib import Path
+import re
 
 from langgraph.graph import StateGraph, END
 from typing import TypedDict, List, Optional, Annotated
@@ -727,6 +728,11 @@ def parse_csv(state: ExtractionState) -> dict:
         
         if filtered_count > 0:
             print(f"  ⚠ Filtered out {filtered_count} invalid rows (text/descriptions)")
+        
+        # Clean HS_Code - remove all special characters (keep only digits)
+        df['HS_Code'] = df['HS_Code'].apply(
+            lambda x: re.sub(r'\D', '', str(x)) if pd.notna(x) else x
+        )
         
         df['page'] = page_num
         
