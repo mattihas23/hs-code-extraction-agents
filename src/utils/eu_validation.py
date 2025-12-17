@@ -14,7 +14,7 @@ countries_dict = {"japan": "jp", "europa" : "eu"}
 country_to_check = "europa"
 
 #model to check in evaluation
-model = "gpt-4o-mini"
+model = "gemini-flash"
 
 #version of the agent
 version_of_the_agent = "eu_agent_v1"
@@ -125,7 +125,7 @@ print(validation)
 
 # Configuration
 ACCURACY = validation['f1']
-AVG_COST_PER_RUN = 0.122373  # Set your average cost per run in USD
+AVG_COST_PER_RUN = 0.012111  # Set your average cost per run in USD
 TOTAL_RUNS = len(eval_paths)
 PERFECTLY_CORRECT_RUNS = validation['perfectly_correct_runs']
 

@@ -35,8 +35,8 @@ from src.utils.paths import ENV_FILE, EVAL_DIR, DATA_DIR, LS_EU, EU_URL, DOWNLOA
 Eval_state = True
 
 #define the model for the agent
-MODEL_parsing = "gpt-4o-mini"
-MODEL = "gpt-4o-mini"
+MODEL_parsing = "gemini-flash"
+MODEL = "gemini-flash"
 
 #define the langsmith project name
 os.environ["LANGCHAIN_PROJECT"] = LS_EU

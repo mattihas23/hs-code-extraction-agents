@@ -14,9 +14,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 #import the directories
 
 from src.utils.paths import ENV_FILE, EVAL_DIR, DATA_DIR, LS_JAPAN, LS_EU
-#from src.agents.Japan_agent_chapter_6_4_4 import main
-from src.agents.EU_agent_download import main
-#from src.agents.JP_Reflection import main
+#from src.agents.JP_agent_v1 import main
+from src.agents.EU_agent_v1 import main
+#from src.agents.JP_agent_v2 import main
 load_dotenv(dotenv_path=ENV_FILE)
 
 
@@ -25,10 +25,10 @@ client = Client(api_key=os.getenv("LANGCHAIN_API_KEY"))
 
 
 #define the project name
-Project_name = LS_EU
-llm = "gpt-4o-mini"
-version_of_the_agent = "eu_agent_v1"
-run_agents = True
+Project_name = LS_JAPAN
+llm = "gemini-flash"
+version_of_the_agent = "jp_agent_v2"
+run_agents = False
 
 # LLM Pricing (pro 1 Million Tokens)
 LLM_PRICING = {

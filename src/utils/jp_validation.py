@@ -14,7 +14,7 @@ countries_dict = {"japan": "jp"}
 country_to_check = "japan"
 
 #model to check in evaluation
-model = "gpt-4o-mini"
+model = "gemini-flash"
 
 #version of the agent
 version_of_the_agent = "jp_agent_v2"
